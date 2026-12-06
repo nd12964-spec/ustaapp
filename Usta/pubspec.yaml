@@ -7,9 +7,20 @@ environment:
   sdk: '>=3.4.0 <4.0.0'
 
 dependencies:
+  cached_network_image: ^4.1.1
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
   flutter:
     sdk: flutter
   flutter_svg: ^2.0.10
+  image: ^4.13.1
+  image_picker: ^1.2.4
+  supabase_flutter: ^2.18.3
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
 
 flutter:
   uses-material-design: true

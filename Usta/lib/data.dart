@@ -240,20 +240,14 @@ const List<JobOrder> nearbyOrders = [
   JobOrder('Ремонт кирпичного забора, 18 м', 'Джал, 4 км', '3 ч назад', 'до 15 000 сом'),
 ];
 
-/// Состояние демо: есть ли проект и включён ли профиль исполнителя.
+/// Состояние демо: есть ли проект.
 class AppState extends ChangeNotifier {
   bool hasProject = true;
-  bool executorMode = true;
   String projectName = 'Дом в Кок-Жаре';
   String projectMeta = '120 м²';
   int currentStage = 1;
   int percent = 30;
   String statusLine = 'Идёт кладка, на объекте 2 мастера';
-
-  void setExecutor(bool value) {
-    executorMode = value;
-    notifyListeners();
-  }
 
   void setHasProject(bool value) {
     hasProject = value;

@@ -1,13 +1,18 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'backend.dart';
+import 'catalog_screen.dart';
 import 'icons.dart';
+import 'profile_screen.dart';
+import 'push.dart';
 import 'screens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await initBackend();
   SystemChrome.setSystemUIOverlayStyle(
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
@@ -18,6 +23,7 @@ void main() {
     ),
   );
   runApp(const UstaApp());
+  initPush();
 }
 
 class UstaApp extends StatelessWidget {
@@ -27,6 +33,7 @@ class UstaApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       title: 'Usta',
+      navigatorKey: appNavigator,
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: const Shell(),
@@ -43,6 +50,26 @@ class Shell extends StatefulWidget {
 
 class _ShellState extends State<Shell> {
   int _tab = 0;
+
+  /// Вернулись в приложение: пока оно было свёрнуто, могли прийти отклики и уведомления.
+  late final AppLifecycleListener _life = AppLifecycleListener(
+    onResume: () {
+      refreshNotices();
+      responsesRevision.value++;
+    },
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _life;
+  }
+
+  @override
+  void dispose() {
+    _life.dispose();
+    super.dispose();
+  }
 
   void _go(int index) {
     if (index == _tab) return;
@@ -62,10 +89,10 @@ class _ShellState extends State<Shell> {
             child: IndexedStack(
               index: _tab,
               children: [
-                const HomeScreen(),
-                const ProjectScreen(),
+                HomeScreen(onOpenCatalog: () => _go(1)),
+                const CatalogScreen(),
                 const SizedBox.shrink(),
-                ChatsScreen(onFindMaster: () => _go(0)),
+                ChatsScreen(onFindMaster: () => _go(1)),
                 const ProfileScreen(),
               ],
             ),
@@ -161,7 +188,7 @@ class BottomNav extends StatelessWidget {
             child: Row(
               children: [
                 _item(0, 'home', 'Главная'),
-                _item(1, 'setsquare', 'Проект'),
+                _item(1, 'search', 'Мастера'),
                 Expanded(
                   child: Align(
                     alignment: Alignment.bottomCenter,

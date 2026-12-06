@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'data.dart';
 import 'icons.dart';
+import 'order_form.dart';
 import 'theme.dart';
 
 String fmtRating(double r) => r.toStringAsFixed(1).replaceAll('.', ',');
@@ -685,7 +686,7 @@ class _AiPanelState extends State<AiPanel> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'ИИ определит работу, подскажет цену и материалы',
+                  'ИИ составит текст заказа и подберёт категорию',
                   style: ts(15, h: 1.45, color: const Color(0xCCFFFFFF)),
                 ),
                 const SizedBox(height: 14),
@@ -775,7 +776,7 @@ class _AiPanelState extends State<AiPanel> {
                   children: [
                     const Ic('info', size: 15, color: faint),
                     const SizedBox(width: 6),
-                    Text('Оценки ИИ приблизительные', style: ts(12.5, color: faint)),
+                    Expanded(child: Text('Скоро. Цен и диагнозов ИИ не ставит', style: ts(12.5, color: faint))),
                   ],
                 ),
               ],
@@ -1171,10 +1172,10 @@ class ExecutorBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Вы мастер или продаёте материалы?', style: ts(16, w: 600, h: 1.3)),
+                  Text('Вы мастер или бригада?', style: ts(16, w: 600, h: 1.3)),
                   const SizedBox(height: 6),
                   Text(
-                    'Включите профиль исполнителя: будете видеть заказы рядом и получать отзывы.',
+                    'Заполните анкету, и заказчики увидят вас в каталоге.',
                     style: ts(13.5, h: 1.45, color: C.muted),
                   ),
                   const SizedBox(height: 12),
@@ -1436,28 +1437,7 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
   );
 }
 
-class _AiRow extends StatelessWidget {
-  const _AiRow(this.label, this.value);
-
-  final String label;
-  final String value;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(label, style: ts(12.5, w: 600, color: C.muted)),
-          const SizedBox(height: 3),
-          Text(value, style: ts(15, h: 1.4)),
-        ],
-      ),
-    );
-  }
-}
-
+/// ИИ ещё не подключён: честно говорим, что он будет делать и чего не будет (ТЗ, первая версия).
 Future<void> showAiSheet(BuildContext context, {String query = '', String mode = 'text'}) {
   return showModalBottomSheet<void>(
     context: context,
@@ -1466,93 +1446,277 @@ Future<void> showAiSheet(BuildContext context, {String query = '', String mode =
     backgroundColor: C.white,
     shape: _sheetShape(),
     builder: (ctx) {
-      final maxHeight = MediaQuery.of(ctx).size.height * 0.88;
-      void soon(String text) {
-        Navigator.of(ctx).pop();
-        showSoon(context, text);
-      }
-
-      final intro = switch (mode) {
-        'photo' => 'Камера заработает вместе с настоящим ИИ. Так будет выглядеть ответ на фото трещины:',
-        'voice' => 'Голосовой ввод заработает вместе с настоящим ИИ. Так будет выглядеть ответ:',
-        _ => 'Настоящий ИИ подключим на следующем этапе. Так будет выглядеть ответ:',
+      final what = switch (mode) {
+        'photo' => 'Вы сфотографируете место работы, а ИИ составит черновик заказа и подберёт категорию.',
+        'voice' => 'Вы расскажете голосом, что нужно, а ИИ составит черновик заказа и подберёт категорию.',
+        _ => 'Вы опишете задачу своими словами, а ИИ составит черновик заказа и подберёт категорию.',
       };
-
-      return ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxHeight),
-        child: SafeArea(
-          top: false,
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text('ИИ-помощник', style: ts(22, w: 600, display: true)),
+      return SafeArea(
+        top: false,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text('ИИ-помощник появится скоро', style: ts(22, w: 600, display: true)),
+              const SizedBox(height: 12),
+              Text(what, style: ts(16, h: 1.45)),
+              if (query.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(12)),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Ic('info', size: 18),
-                      const SizedBox(width: 10),
-                      Expanded(child: Text(intro, style: ts(14, h: 1.45))),
-                    ],
-                  ),
-                ),
-                if (query.isNotEmpty) ...[
-                  const SizedBox(height: 12),
-                  Text('Ваш запрос: «$query»', style: ts(14, h: 1.4, color: C.muted)),
-                ],
-                const SizedBox(height: 16),
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: C.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: C.line),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Text('Пример ответа', style: ts(12.5, w: 600, color: C.muted)),
-                      const SizedBox(height: 6),
-                      Text('Трещина в штукатурке над окном', style: ts(18, w: 700, h: 1.3)),
-                      const SizedBox(height: 14),
-                      const _AiRow('Какая работа', 'Расшивка трещины, армирование сеткой-серпянкой и ремонт штукатурки'),
-                      const _AiRow('Ориентировочно', '3 000–6 000 сом за работу'),
-                      const _AiRow('Материалы', 'Штукатурная смесь, серпянка, грунтовка'),
-                      const WarningBox(
-                        text: 'Трещины над проёмами бывают связаны с перемычкой или осадкой дома. $kResponsibleWarning',
-                      ),
-                      const SizedBox(height: 8),
-                      Row(
-                        children: [
-                          Expanded(child: Text('Оценки ИИ приблизительные', style: ts(12.5, color: C.muted))),
-                          ReportButton(
-                            onTap: () => soon('Спасибо! Жалобы начнём сохранять, когда подключим сервер'),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Tap(
-                  color: C.ink,
-                  radius: 16,
-                  minHeight: 54,
-                  onTap: () => soon('Создание заказа за 3 шага — следующий этап разработки'),
-                  child: Center(
-                    child: Text('Создать заказ по этому ответу', style: ts(16, w: 600, color: C.white)),
-                  ),
-                ),
+                Text('Ваш текст: «$query»', style: ts(14, h: 1.4, color: C.muted)),
               ],
-            ),
+              const SizedBox(height: 12),
+              Text(
+                'Текст вы проверите и поправите сами. Цену назовёт мастер, ИИ её не придумывает.',
+                style: ts(14, h: 1.45, color: C.muted),
+              ),
+              const SizedBox(height: 12),
+              Text('А пока опишите задачу сами: это займёт минуту.', style: ts(14, h: 1.45, color: C.muted)),
+              const SizedBox(height: 20),
+              PrimaryButton(
+                label: 'Создать заказ',
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  openOrderForm(context, text: query);
+                },
+              ),
+              const SizedBox(height: 8),
+              SecondaryButton(label: 'Закрыть', onTap: () => Navigator.of(ctx).pop()),
+            ],
           ),
         ),
       );
     },
   );
+}
+
+/// Главная кнопка: тёмно-синяя, во всю ширину. Пока [busy], показывает крутилку и не нажимается.
+class PrimaryButton extends StatelessWidget {
+  const PrimaryButton({super.key, required this.label, required this.onTap, this.busy = false, this.color = C.ink});
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = onTap != null && !busy;
+    return Tap(
+      color: enabled || busy ? color : C.ink38,
+      radius: 16,
+      minHeight: 54,
+      padding: const EdgeInsets.symmetric(horizontal: 24),
+      onTap: enabled ? onTap : null,
+      semanticLabel: label,
+      child: Center(
+        widthFactor: 1,
+        child: busy
+            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.white))
+            : Text(label, style: ts(16, w: 600, color: C.white)),
+      ),
+    );
+  }
+}
+
+/// Вторичная кнопка: белая с рамкой.
+class SecondaryButton extends StatelessWidget {
+  const SecondaryButton({super.key, required this.label, required this.onTap, this.color = C.ink, this.icon});
+
+  final String label;
+  final VoidCallback? onTap;
+  final Color color;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final i = icon;
+    return Tap(
+      color: C.white,
+      radius: 16,
+      minHeight: 50,
+      border: Border.all(color: C.line, width: 1.5),
+      padding: const EdgeInsets.symmetric(horizontal: 18),
+      onTap: onTap,
+      semanticLabel: label,
+      child: Center(
+        widthFactor: 1,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (i != null) ...[Ic(i, size: 18, color: color), const SizedBox(width: 8)],
+            // Длинная подпись на узком экране чуть уменьшается, а не вылезает за край.
+            Flexible(
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: ts(15, w: 600, color: color))),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Оформление полей ввода в едином стиле.
+InputDecoration inputDecoration({String? hint, String? label, Widget? prefix, String? error, String? counter}) {
+  OutlineInputBorder b(Color c, [double w = 1]) =>
+      OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c, width: w));
+  return InputDecoration(
+    hintText: hint,
+    labelText: label,
+    hintStyle: ts(16, color: C.muted),
+    labelStyle: ts(15, color: C.muted),
+    prefixIcon: prefix,
+    errorText: error,
+    errorMaxLines: 3,
+    counterText: counter,
+    filled: true,
+    fillColor: C.white,
+    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+    border: b(C.line),
+    enabledBorder: b(C.line),
+    focusedBorder: b(C.ink, 1.6),
+    errorBorder: b(const Color(0xFFD64545)),
+    focusedErrorBorder: b(const Color(0xFFD64545), 1.6),
+  );
+}
+
+/// Красная строка с ошибкой под формой.
+class ErrorText extends StatelessWidget {
+  const ErrorText(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      liveRegion: true,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Padding(padding: EdgeInsets.only(top: 1), child: Ic('alert', size: 18, color: Color(0xFFC03A3A))),
+          const SizedBox(width: 8),
+          Expanded(child: Text(text, style: ts(14, color: const Color(0xFFC03A3A), h: 1.35))),
+        ],
+      ),
+    );
+  }
+}
+
+/// Экран на бумаге с сеткой, с кнопкой «назад» и заголовком.
+class PaperPage extends StatelessWidget {
+  const PaperPage({super.key, required this.child, this.title, this.trailing, this.bottom});
+
+  final Widget child;
+  final String? title;
+  final Widget? trailing;
+  final Widget? bottom;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = title;
+    final b = bottom;
+    return Scaffold(
+      backgroundColor: C.paper,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: CustomPaint(painter: GridPainter(color: C.grid))),
+          SafeArea(
+            bottom: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
+                  child: Row(
+                    children: [
+                      IconButton(
+                        tooltip: 'Назад',
+                        icon: const Ic('chevLeft', size: 26),
+                        onPressed: () => Navigator.of(context).maybePop(),
+                      ),
+                      Expanded(
+                        child: t == null
+                            ? const SizedBox()
+                            : Text(t, style: ts(22, w: 700, ls: -0.3), maxLines: 2, overflow: TextOverflow.ellipsis),
+                      ),
+                      if (trailing case final w?) w,
+                    ],
+                  ),
+                ),
+                Expanded(child: child),
+                if (b != null)
+                  Container(
+                    decoration: const BoxDecoration(color: C.white, border: Border(top: BorderSide(color: C.line))),
+                    padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+                    child: SafeArea(top: false, child: b),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Раздел формы: заголовок, пояснение и поле.
+class FormBlock extends StatelessWidget {
+  const FormBlock({super.key, required this.title, required this.child, this.subtitle});
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(header: true, child: Text(title, style: ts(18, w: 600))),
+          if (subtitle case final s?) ...[const SizedBox(height: 2), Text(s, style: ts(13.5, color: C.muted, h: 1.35))],
+          const SizedBox(height: 12),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+/// Выбор-«таблетка»: категория, район. Выбранная тёмная с галочкой.
+class PickChip extends StatelessWidget {
+  const PickChip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final String? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = selected ? C.white : C.ink;
+    return Semantics(
+      selected: selected,
+      child: Tap(
+        color: selected ? C.ink : C.white,
+        radius: 999,
+        border: Border.all(color: selected ? C.ink : C.line),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        minHeight: 44,
+        onTap: onTap,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (selected)
+              Ic('check', size: 16, color: fg, stroke: 2.4)
+            else if (icon case final i?)
+              Ic(i, size: 16, color: fg),
+            if (selected || icon != null) const SizedBox(width: 6),
+            Flexible(child: Text(label, style: ts(14, w: 500, color: fg))),
+          ],
+        ),
+      ),
+    );
+  }
 }

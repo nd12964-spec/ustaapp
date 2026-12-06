@@ -34,6 +34,17 @@ jobs:
       - name: App name
         run: sed -i 's/android:label="[^"]*"/android:label="Usta"/' android/app/src/main/AndroidManifest.xml
 
+      # flutter create разрешает интернет только отладочной сборке. Без этого APK не достучится до сервера.
+      - name: Internet permission
+        run: |
+          python3 - <<'PY'
+          p = 'android/app/src/main/AndroidManifest.xml'
+          s = open(p).read()
+          if 'android.permission.INTERNET' not in s:
+              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          open(p, 'w').write(s)
+          PY
+
       - run: flutter pub get
 
       - name: App icon
@@ -42,7 +53,24 @@ jobs:
           dart pub global activate flutter_launcher_icons
           dart pub global run flutter_launcher_icons -f flutter_launcher_icons.yaml
 
-      - run: flutter build apk --release
+      # Сервер и Firebase берутся из переменных репозитория (Settings → Secrets and variables → Actions → Variables).
+      # Это не секреты: всё это и так попадает внутрь приложения. Пока переменных нет, APK собирается в демо-режиме.
+      - name: Build APK
+        env:
+          SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+          SUPABASE_KEY: ${{ vars.SUPABASE_KEY }}
+          FIREBASE_API_KEY: ${{ vars.FIREBASE_API_KEY }}
+          FIREBASE_APP_ID: ${{ vars.FIREBASE_APP_ID }}
+          FIREBASE_SENDER_ID: ${{ vars.FIREBASE_SENDER_ID }}
+          FIREBASE_PROJECT_ID: ${{ vars.FIREBASE_PROJECT_ID }}
+        run: >
+          flutter build apk --release
+          --dart-define=SUPABASE_URL="$SUPABASE_URL"
+          --dart-define=SUPABASE_KEY="$SUPABASE_KEY"
+          --dart-define=FIREBASE_API_KEY="$FIREBASE_API_KEY"
+          --dart-define=FIREBASE_APP_ID="$FIREBASE_APP_ID"
+          --dart-define=FIREBASE_SENDER_ID="$FIREBASE_SENDER_ID"
+          --dart-define=FIREBASE_PROJECT_ID="$FIREBASE_PROJECT_ID"
 
       - name: Rename
         run: cp build/app/outputs/flutter-apk/app-release.apk Usta.apk

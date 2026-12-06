@@ -2,3 +2,8 @@
 /.worktrees/
 Usta/.dart_tool/
 Usta/build/
+/supabase/.temp/
+firebase-debug.log
+google-services.json
+.DS_Store
+/.claude/launch.json
