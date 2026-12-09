@@ -7,6 +7,7 @@
 
 import 'package:flutter/foundation.dart';
 
+import 'admin_logic.dart';
 import 'demo_backend.dart';
 import 'listing_logic.dart';
 import 'models.dart';
@@ -29,6 +30,7 @@ class Account {
     this.firstName = '',
     this.lastName = '',
     this.hasConsent = false,
+    this.isAdmin = false,
   });
 
   final String id;
@@ -38,6 +40,9 @@ class Account {
 
   /// Дал согласие на обработку персональных данных.
   final bool hasConsent;
+
+  /// Администратор: видит админку в профиле.
+  final bool isAdmin;
 
   /// Профиль заполнен: есть имя и согласие. Без этого вход не считается завершённым.
   bool get isComplete => firstName.trim().isNotEmpty && hasConsent;
@@ -128,6 +133,12 @@ abstract class OrderRepo {
 
   /// Имя и номер второй стороны. Только после выбора исполнителя.
   Future<Contact> contact(int orderId);
+
+  /// Поставить или убрать (null) точку своего заказа на карте. Пока заказ не закрыт и не отменён.
+  Future<void> setPoint(int orderId, GeoPoint? point);
+
+  /// Точка заказа или null. Автору — всегда, выбранному мастеру — после выбора, остальным — ошибка.
+  Future<GeoPoint?> point(int orderId);
 }
 
 /// Отклики со стороны мастера.
@@ -143,6 +154,56 @@ abstract class ResponseRepo {
 
   /// Отозвать свой отклик, пока заказчик не выбрал.
   Future<void> withdraw(int orderId);
+}
+
+/// Админка. Каждый вызов сервер проверяет сам: не админу откажет.
+abstract class AdminRepo {
+  /// Счётчики: ключи как в функции базы admin_stats.
+  Future<Map<String, int>> stats();
+  Future<List<AdminReport>> reports({bool onlyNew = true});
+
+  /// [hide]: true — скрыть отзыв или сообщение, false — оставить. [block]: заодно заблокировать автора.
+  Future<void> resolve(AdminReport r, {required bool hide, bool block = false});
+  Future<List<AdminUser>> users(String query);
+  Future<void> setBlocked(String userId, bool blocked);
+  Future<List<AdminOrder>> orders({bool onlyHidden = false});
+  Future<void> setOrderHidden(int orderId, bool hidden);
+  Future<List<AdminCategory>> categories();
+  Future<void> setCategoryActive(int categoryId, bool active);
+}
+
+abstract class ChatRepo {
+  /// Мои чаты, где есть движение — сверху.
+  Future<List<ChatSummary>> chats();
+
+  /// Переписка по заказу, старые сверху.
+  Future<List<ChatMessage>> messages(int orderId);
+
+  /// Отправить текст и, по желанию, фото.
+  Future<ChatMessage> send(int orderId, String text, {PreparedPhoto? photo});
+
+  /// Прочитал всё в этом чате.
+  Future<void> markRead(int orderId);
+
+  /// Пожаловаться на сообщение собеседника.
+  Future<void> report(int messageId, ReportReason reason);
+
+  /// Следить за новыми сообщениями в открытом чате. null — перестать.
+  void watch(int? orderId, void Function() onChange);
+}
+
+abstract class ReviewRepo {
+  /// Видимые отзывы о мастере, новые сверху.
+  Future<List<Review>> forExecutor(String executorId);
+
+  /// Оставить или поправить отзыв по своему закрытому заказу.
+  Future<Review> leave(int orderId, int rating, String text);
+
+  /// Ответ мастера на отзыв о нём.
+  Future<Review> reply(int reviewId, String text);
+
+  /// Пожаловаться на отзыв.
+  Future<void> report(int reviewId, ReportReason reason, {String comment = ''});
 }
 
 abstract class NoticeRepo {
@@ -211,6 +272,9 @@ late OrderRepo orderRepo;
 late ListingRepo listingRepo;
 late ResponseRepo responseRepo;
 late NoticeRepo noticeRepo;
+late ReviewRepo reviewRepo;
+late ChatRepo chatRepo;
+late AdminRepo adminRepo;
 
 /// Растёт, когда меняются данные каталога (например, мастер сохранил анкету).
 /// Экран каталога слушает его и перезагружается.
@@ -234,6 +298,21 @@ Future<void> refreshMyExecutor() async {
 
 /// Растёт, когда меняются отклики (свои или на мои заказы): экраны заказов перечитывают их.
 final ValueNotifier<int> responsesRevision = ValueNotifier(0);
+
+/// Свои чаты. null — не вошёл или ещё не загрузились.
+final ValueNotifier<List<ChatSummary>?> myChats = ValueNotifier(null);
+
+Future<void> refreshChats() async {
+  if (!auth.isSignedIn) {
+    myChats.value = null;
+    return;
+  }
+  try {
+    myChats.value = await chatRepo.chats();
+  } on BackendFailure {
+    // Нет связи: оставляем то, что уже знаем.
+  }
+}
 
 /// Свои уведомления. null — не вошёл или ещё не загрузились.
 final ValueNotifier<List<Notice>?> myNotices = ValueNotifier(null);
@@ -284,6 +363,7 @@ void _rewatchNotices() {
   _watching = uid;
   noticeRepo.watch(uid, () {
     refreshNotices();
+    refreshChats();
     // Пришло уведомление — значит, изменились отклики или заказы.
     responsesRevision.value++;
   });
@@ -314,6 +394,9 @@ Future<void> initBackend() async {
     listingRepo = d.listings;
     responseRepo = d.responses;
     noticeRepo = d.notices;
+    reviewRepo = d.reviews;
+    chatRepo = d.chats;
+    adminRepo = d.admin;
   } else {
     final s = await SupabaseBackend.init(url: _supabaseUrl, key: _supabaseKey);
     auth = s.auth;
@@ -323,6 +406,9 @@ Future<void> initBackend() async {
     listingRepo = s.listings;
     responseRepo = s.responses;
     noticeRepo = s.notices;
+    reviewRepo = s.reviews;
+    chatRepo = s.chats;
+    adminRepo = s.admin;
   }
   auth.addListener(refreshMyExecutor);
   catalogRevision.addListener(refreshMyExecutor);
@@ -330,7 +416,10 @@ Future<void> initBackend() async {
   // Пришёл отклик или выбрали исполнителя: число откликов и статусы в «Моих заказах» меняются.
   responsesRevision.addListener(refreshMyOrders);
   auth.addListener(refreshNotices);
+  auth.addListener(refreshChats);
+  // Выбрали исполнителя — появился новый чат.
+  responsesRevision.addListener(refreshChats);
   auth.addListener(_rewatchNotices);
   _rewatchNotices();
-  await Future.wait([refreshMyExecutor(), refreshMyOrders(), refreshNotices()]);
+  await Future.wait([refreshMyExecutor(), refreshMyOrders(), refreshNotices(), refreshChats()]);
 }

@@ -1,5 +1,6 @@
 // Заказ до публикации, проверка шагов и подписи. Чистая логика, тесты в test/order_logic_test.dart.
 
+import 'l10n.dart';
 import 'models.dart';
 
 const maxOrderPhotos = 6;
@@ -69,9 +70,12 @@ class OrderDraft {
 List<String> validateOrderWhat(OrderDraft d) {
   final text = d.description.trim();
   return [
-    if (text.length < minDescription) 'Опишите задачу подробнее: хотя бы $minDescription букв',
-    if (text.length > maxDescription) 'Описание длиннее $maxDescription знаков',
-    if (d.categoryId == null) 'Выберите категорию',
+    if (text.length < minDescription)
+      t('Опишите задачу подробнее: хотя бы $minDescription букв',
+          'Тапшырманы кененирээк жазыңыз: жок дегенде $minDescription тамга'),
+    if (text.length > maxDescription)
+      t('Описание длиннее $maxDescription знаков', 'Сүрөттөмө $maxDescription белгиден ашпасын'),
+    if (d.categoryId == null) t('Выберите категорию', 'Категорияны тандаңыз'),
   ];
 }
 
@@ -79,11 +83,13 @@ List<String> validateOrderWhat(OrderDraft d) {
 List<String> validateOrderWhereBudget(OrderDraft d) {
   final min = d.budgetMin ?? 0, max = d.budgetMax ?? 0;
   return [
-    if (d.districtId == null) 'Выберите район',
-    if (d.budgetKind == BudgetKind.fixed && min <= 0) 'Укажите бюджет',
-    if (d.budgetKind == BudgetKind.range && min <= 0) 'Укажите, от скольки',
-    if (d.budgetKind == BudgetKind.range && min > 0 && max <= min) 'Бюджет «до» должен быть больше, чем «от»',
-    if (d.budgetKind != BudgetKind.offer && (min > maxBudget || max > maxBudget)) 'Слишком большой бюджет',
+    if (d.districtId == null) t('Выберите город или село', 'Шаарды же айылды тандаңыз'),
+    if (d.budgetKind == BudgetKind.fixed && min <= 0) t('Укажите бюджет', 'Бюджетти жазыңыз'),
+    if (d.budgetKind == BudgetKind.range && min <= 0) t('Укажите, от скольки', 'Эң аз сумманы жазыңыз'),
+    if (d.budgetKind == BudgetKind.range && min > 0 && max <= min)
+      t('Бюджет «до» должен быть больше, чем «от»', '«Эң көп» сумма «эң аздан» чоң болушу керек'),
+    if (d.budgetKind != BudgetKind.offer && (min > maxBudget || max > maxBudget))
+      t('Слишком большой бюджет', 'Бюджет өтө чоң'),
   ];
 }
 
@@ -102,24 +108,39 @@ String formatSom(int n) {
 
 /// «5 000 сом», «5 000–10 000 сом», «Предложите цену».
 String formatBudget(Budget b) => switch (b.kind) {
-      BudgetKind.fixed => '${formatSom(b.min ?? 0)} сом',
-      BudgetKind.range => '${formatSom(b.min ?? 0)}–${formatSom(b.max ?? 0)} сом',
-      BudgetKind.offer => 'Предложите цену',
+      BudgetKind.fixed => t('${formatSom(b.min ?? 0)} сом', '${formatSom(b.min ?? 0)} сом'),
+      BudgetKind.range => t('${formatSom(b.min ?? 0)}–${formatSom(b.max ?? 0)} сом',
+          '${formatSom(b.min ?? 0)}–${formatSom(b.max ?? 0)} сом'),
+      BudgetKind.offer => t('Предложите цену', 'Баа сунуштаңыз'),
     };
 
-const _months = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+List<String> get _months => [
+      t('янв', 'янв'),
+      t('фев', 'фев'),
+      t('мар', 'мар'),
+      t('апр', 'апр'),
+      t('мая', 'май'),
+      t('июн', 'июн'),
+      t('июл', 'июл'),
+      t('авг', 'авг'),
+      t('сен', 'сен'),
+      t('окт', 'окт'),
+      t('ноя', 'ноя'),
+      t('дек', 'дек')
+    ];
 
 /// Когда создан заказ: «только что», «15 мин назад», «3 ч назад», «вчера», «5 дек».
 /// Время сравнивается в часовом поясе телефона.
 String formatWhen(DateTime at, DateTime now) {
   final a = at.toLocal(), n = now.toLocal();
   final diff = n.difference(a);
-  if (diff.inMinutes < 1) return 'только что';
-  if (diff.inMinutes < 60) return '${diff.inMinutes} мин назад';
+  if (diff.inMinutes < 1) return t('только что', 'жаңы эле');
+  if (diff.inMinutes < 60) return t('${diff.inMinutes} мин назад', '${diff.inMinutes} мүн мурун');
   final today = DateTime(n.year, n.month, n.day);
   final day = DateTime(a.year, a.month, a.day);
-  if (day == today) return '${diff.inHours} ч назад';
-  if (day == today.subtract(const Duration(days: 1))) return 'вчера';
-  final date = '${a.day} ${_months[a.month - 1]}';
-  return a.year == n.year ? date : '$date ${a.year}';
+  if (day == today) return t('${diff.inHours} ч назад', '${diff.inHours} саат мурун');
+  if (day == today.subtract(const Duration(days: 1))) return t('вчера', 'кечээ');
+  final date = isKy ? '${a.day}-${_months[a.month - 1]}' : '${a.day} ${_months[a.month - 1]}';
+  if (a.year == n.year) return date;
+  return t('$date ${a.year}', '${a.year}-ж. $date');
 }

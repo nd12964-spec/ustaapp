@@ -1,7 +1,7 @@
 // Удаление аккаунта по просьбе пользователя (требование Google Play и App Store).
 // Вызывается из приложения с токеном вошедшего пользователя. Удаляет его из auth.users,
 // а всё связанное (профиль, анкета, избранное, заявки) база удаляет сама каскадом.
-// Файлы в хранилище (фото работ, заказов и объявлений, документы на проверку) удаляются здесь же.
+// Файлы в хранилище (фото работ, заказов, объявлений и чатов, документы на проверку) удаляются здесь же.
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 
@@ -53,6 +53,7 @@ Deno.serve(async (req) => {
     await removeFolder(admin, "work-photos", user.id);
     await removeFolder(admin, "order-photos", user.id);
     await removeFolder(admin, "listing-photos", user.id);
+    await removeFolder(admin, "chat-photos", user.id);
     await removeFolder(admin, "verification", user.id);
   } catch (e) {
     console.error("storage cleanup failed", e);

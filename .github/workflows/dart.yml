@@ -35,15 +35,23 @@ jobs:
         run: sed -i 's/android:label="[^"]*"/android:label="Usta"/' android/app/src/main/AndroidManifest.xml
 
       # flutter create разрешает интернет только отладочной сборке. Без этого APK не достучится до сервера.
-      - name: Internet permission
+      # Геолокация — чтобы предложить ближайший город (точное место телефона никуда не отправляется).
+      - name: Internet and location permissions
         run: |
           python3 - <<'PY'
           p = 'android/app/src/main/AndroidManifest.xml'
           s = open(p).read()
-          if 'android.permission.INTERNET' not in s:
-              s = s.replace('<application', '<uses-permission android:name="android.permission.INTERNET"/>\n    <application', 1)
+          for perm in ('INTERNET', 'ACCESS_COARSE_LOCATION', 'ACCESS_FINE_LOCATION'):
+              if 'android.permission.' + perm not in s:
+                  s = s.replace('<application', '<uses-permission android:name="android.permission.' + perm + '"/>\n    <application', 1)
           open(p, 'w').write(s)
           PY
+
+      # Проверка Android Lint падает сама на библиотеках image_picker и firebase_core
+      # («Unexpected failure during lint analysis … this is a bug in lint»). На приложение она не влияет.
+      - name: Skip release lint
+        run: |
+          printf '\nandroid {\n    lint {\n        checkReleaseBuilds = false\n        abortOnError = false\n    }\n}\n' >> android/app/build.gradle.kts
 
       - run: flutter pub get
 

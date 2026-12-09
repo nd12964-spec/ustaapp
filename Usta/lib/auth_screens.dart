@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'profile_logic.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -89,7 +90,8 @@ class _LoginScreenState extends State<LoginScreen> {
   Future<void> _sendCode() async {
     final n = normalizeKgPhone(_phone.text);
     if (n == null) {
-      setState(() => _error = 'Номер не похож на кыргызстанский. Пример: 555 123 456');
+      setState(() => _error = t('Номер не похож на кыргызстанский. Пример: 555 123 456',
+          'Бул Кыргызстандын номерине окшобойт. Мисалы: 555 123 456'));
       return;
     }
     await _run(() async {
@@ -105,7 +107,7 @@ class _LoginScreenState extends State<LoginScreen> {
     final n = _normalized;
     if (n == null) return;
     if (_code.text.trim().length < 6) {
-      setState(() => _error = 'Код — 6 цифр');
+      setState(() => _error = t('Код — 6 цифр', 'Код 6 сандан турат'));
       return;
     }
     await _run(() async {
@@ -124,9 +126,12 @@ class _LoginScreenState extends State<LoginScreen> {
 
   Future<void> _saveName() async {
     setState(() {
-      _firstError = validatePersonName(_first.text, field: 'имя');
-      _lastError = validatePersonName(_last.text, field: 'фамилию', required: false);
-      _error = _consent ? null : 'Без согласия на обработку данных мы не можем создать аккаунт';
+      _firstError = validatePersonName(_first.text, field: t('имя', 'атыңызды'));
+      _lastError = validatePersonName(_last.text, field: t('фамилию', 'фамилияңызды'), required: false);
+      _error = _consent
+          ? null
+          : t('Без согласия на обработку данных мы не можем создать аккаунт',
+              'Маалыматтарды иштетүүгө макулдугуңуз болбосо, аккаунт түзө албайбыз');
     });
     if (_firstError != null || _lastError != null || !_consent) return;
     await _run(() async {
@@ -149,9 +154,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final (title, body, button, action) = switch (_step) {
-      _Step.phone => ('Вход по номеру', _phoneStep(), 'Получить код', _sendCode),
-      _Step.code => ('Введите код', _codeStep(), 'Войти', _verify),
-      _Step.name => ('Как вас зовут', _nameStep(), 'Готово', _saveName),
+      _Step.phone => (t('Вход по номеру', 'Номер менен кирүү'), _phoneStep(), t('Получить код', 'Код алуу'), _sendCode),
+      _Step.code => (t('Введите код', 'Кодду жазыңыз'), _codeStep(), t('Войти', 'Кирүү'), _verify),
+      _Step.name => (t('Как вас зовут', 'Атыңыз ким'), _nameStep(), t('Готово', 'Даяр'), _saveName),
     };
     return PopScope(
       canPop: _step != _Step.code,
@@ -178,7 +183,7 @@ class _LoginScreenState extends State<LoginScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          reason ?? 'Без пароля: пришлём код подтверждения.',
+          reason ?? t('Без пароля: пришлём код подтверждения.', 'Сырсөз керек эмес: ырастоо кодун жиберебиз.'),
           style: ts(15, color: C.muted, h: 1.4),
         ),
         const SizedBox(height: 18),
@@ -206,14 +211,17 @@ class _LoginScreenState extends State<LoginScreen> {
         _Note(
           icon: 'send',
           text: isDemo
-              ? 'Демо-режим: подойдёт любой номер, код всегда 123456. Сообщение никуда не отправляется.'
-              : 'Код придёт в Telegram. Если Telegram на этом номере нет — придёт SMS.',
+              ? t('Демо-режим: подойдёт любой номер, код всегда 123456. Сообщение никуда не отправляется.',
+                  'Демо-режим: каалаган номер жарайт, код дайыма 123456. Билдирүү эч жакка жөнөтүлбөйт.')
+              : t('Код придёт в Telegram. Если Telegram на этом номере нет — придёт SMS.',
+                  'Код Telegram аркылуу келет. Бул номерде Telegram жок болсо, SMS келет.'),
         ),
         const SizedBox(height: 10),
-        const _Note(
+        _Note(
           icon: 'shield',
-          text:
+          text: t(
               'Ваш номер не видят другие люди. Мастер и заказчик увидят номера друг друга, только когда заказчик выберет исполнителя.',
+              'Номериңизди башка адамдар көрбөйт. Буйрутмачы аткаруучуну тандагандан кийин гана уста менен буйрутмачы бири-биринин номерин көрөт.'),
         ),
       ],
     );
@@ -224,7 +232,7 @@ class _LoginScreenState extends State<LoginScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text('Отправили код на $shown', style: ts(15, color: C.muted, h: 1.4)),
+        Text(t('Отправили код на $shown', 'Кодду $shown номерине жибердик'), style: ts(15, color: C.muted, h: 1.4)),
         const SizedBox(height: 18),
         TextField(
           controller: _code,
@@ -241,20 +249,22 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
         if (auth.demoCode case final c?) ...[
           const SizedBox(height: 12),
-          _Note(icon: 'info', text: 'Демо-режим: введите $c'),
+          _Note(icon: 'info', text: t('Демо-режим: введите $c', 'Демо-режим: $c жазыңыз')),
         ],
         const SizedBox(height: 16),
         Row(
           children: [
             Expanded(
               child: SecondaryButton(
-                label: _wait > 0 ? 'Новый код через $_wait с' : 'Отправить ещё раз',
+                label: _wait > 0
+                    ? t('Новый код через $_wait с', 'Жаңы код $_wait сек. кийин')
+                    : t('Отправить ещё раз', 'Кайра жөнөтүү'),
                 onTap: _wait > 0 || _busy ? null : _sendCode,
                 color: _wait > 0 ? C.muted : C.ink,
               ),
             ),
             const SizedBox(width: 10),
-            SecondaryButton(label: 'Другой номер', onTap: _busy ? null : _back),
+            SecondaryButton(label: t('Другой номер', 'Башка номер'), onTap: _busy ? null : _back),
           ],
         ),
       ],
@@ -266,7 +276,8 @@ class _LoginScreenState extends State<LoginScreen> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          'Имя увидят мастера и заказчики. Фамилия показывается одной буквой: «Азамат Т.»',
+          t('Имя увидят мастера и заказчики. Фамилия показывается одной буквой: «Азамат Т.»',
+              'Атыңызды усталар жана буйрутмачылар көрөт. Фамилияңыздын биринчи тамгасы гана көрүнөт: «Азамат Т.»'),
           style: ts(15, color: C.muted, h: 1.4),
         ),
         const SizedBox(height: 18),
@@ -278,7 +289,7 @@ class _LoginScreenState extends State<LoginScreen> {
           textInputAction: TextInputAction.next,
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
           style: ts(17),
-          decoration: inputDecoration(label: 'Имя', error: _firstError),
+          decoration: inputDecoration(label: t('Имя', 'Аты'), error: _firstError),
         ),
         const SizedBox(height: 12),
         TextField(
@@ -287,7 +298,7 @@ class _LoginScreenState extends State<LoginScreen> {
           autofillHints: const [AutofillHints.familyName],
           inputFormatters: [LengthLimitingTextInputFormatter(60)],
           style: ts(17),
-          decoration: inputDecoration(label: 'Фамилия (по желанию)', error: _lastError),
+          decoration: inputDecoration(label: t('Фамилия (по желанию)', 'Фамилия (каалосоңуз)'), error: _lastError),
         ),
         const SizedBox(height: 18),
         Tap(
@@ -306,8 +317,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 child: Padding(
                   padding: const EdgeInsets.only(top: 11),
                   child: Text(
-                    'Согласен на обработку моих персональных данных: номера телефона и имени. '
-                    'Принимаю пользовательское соглашение и политику конфиденциальности.',
+                    t('Согласен на обработку моих персональных данных: номера телефона и имени. ',
+                            'Жеке маалыматтарымды иштетүүгө макулмун: телефон номерим жана атым. ') +
+                        t('Принимаю пользовательское соглашение и политику конфиденциальности.',
+                            'Колдонуучу келишимин жана купуялык саясатын кабыл алам.'),
                     style: ts(14, h: 1.4),
                   ),
                 ),
@@ -322,9 +335,12 @@ class _LoginScreenState extends State<LoginScreen> {
             child: Tap(
               radius: 10,
               padding: const EdgeInsets.symmetric(vertical: 10),
-              onTap: () => showSoon(context, 'Тексты соглашения и политики готовим к закрытому тесту'),
+              onTap: () => showSoon(
+                  context,
+                  t('Тексты соглашения и политики готовим к закрытому тесту',
+                      'Келишим жана саясат тексттери жабык тестке даярдалууда')),
               child: Text(
-                'Прочитать соглашение и политику',
+                t('Прочитать соглашение и политику', 'Келишимди жана саясатты окуу'),
                 style: ts(14, w: 600).copyWith(decoration: TextDecoration.underline),
               ),
             ),

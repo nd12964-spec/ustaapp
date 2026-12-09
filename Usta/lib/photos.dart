@@ -7,6 +7,7 @@ import 'package:image_picker/image_picker.dart';
 
 import 'backend.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'photo_logic.dart';
 import 'theme.dart';
@@ -14,9 +15,8 @@ import 'widgets.dart';
 
 /// Картинка с сервера. На телефоне просмотренное хранится в памяти устройства и после перезапуска
 /// не скачивается заново (до 200 файлов, лишние удаляются сами). В браузере это делает сам браузер.
-ImageProvider _remote(String url, [String? key]) => kIsWeb
-    ? NetworkImage(url)
-    : CachedNetworkImageProvider(url, cacheKey: key == null || key.isEmpty ? null : key);
+ImageProvider _remote(String url, [String? key]) =>
+    kIsWeb ? NetworkImage(url) : CachedNetworkImageProvider(url, cacheKey: key == null || key.isEmpty ? null : key);
 
 /// Миниатюра. Пока грузится или если не загрузилась, на её месте штриховка с иконкой.
 class WorkPhotoThumb extends StatelessWidget {
@@ -116,21 +116,21 @@ class _PhotoViewerState extends State<PhotoViewer> {
             Row(
               children: [
                 IconButton(
-                  tooltip: 'Закрыть',
-                  icon: const Ic('close', size: 24, color: C.white),
+                  tooltip: t('Закрыть', 'Жабуу'),
+                  icon: Ic('close', size: 24, color: C.pure),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
                 const Spacer(),
                 if (n > 1) ...[
                   IconButton(
-                    tooltip: 'Предыдущее фото',
-                    icon: Ic('chevLeft', size: 24, color: _index > 0 ? C.white : Colors.white24),
+                    tooltip: t('Предыдущее фото', 'Мурунку сүрөт'),
+                    icon: Ic('chevLeft', size: 24, color: _index > 0 ? C.pure : Colors.white24),
                     onPressed: _index > 0 ? () => _turn(-1) : null,
                   ),
-                  Text('${_index + 1} из $n', style: ts(15, w: 500, color: C.white)),
+                  Text(t('${_index + 1} из $n', '${_index + 1} / $n'), style: ts(15, w: 500, color: C.pure)),
                   IconButton(
-                    tooltip: 'Следующее фото',
-                    icon: Ic('chevRight', size: 24, color: _index < n - 1 ? C.white : Colors.white24),
+                    tooltip: t('Следующее фото', 'Кийинки сүрөт'),
+                    icon: Ic('chevRight', size: 24, color: _index < n - 1 ? C.pure : Colors.white24),
                     onPressed: _index < n - 1 ? () => _turn(1) : null,
                   ),
                 ],
@@ -186,7 +186,8 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
   Widget build(BuildContext context) {
     final p = widget.photo;
     final error = Center(
-      child: Text('Фото не загрузилось. Проверьте интернет', style: ts(15, color: Colors.white70)),
+      child: Text(t('Фото не загрузилось. Проверьте интернет', 'Сүрөт жүктөлгөн жок. Интернетти текшериңиз'),
+          style: ts(15, color: Colors.white70)),
     );
     final Widget image;
     if (p.bytes case final b?) {
@@ -202,15 +203,18 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
                 fit: StackFit.expand,
                 children: [
                   if (p.thumbUrl case final t?)
-                    Image(image: _remote(t, thumbPath(p.path)), fit: BoxFit.contain, errorBuilder: (_, __, ___) => const SizedBox()),
-                  const Align(
+                    Image(
+                        image: _remote(t, thumbPath(p.path)),
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, __, ___) => const SizedBox()),
+                  Align(
                     alignment: Alignment.bottomCenter,
                     child: Padding(
                       padding: EdgeInsets.all(24),
                       child: SizedBox(
                         width: 24,
                         height: 24,
-                        child: CircularProgressIndicator(color: C.white, strokeWidth: 2.5),
+                        child: CircularProgressIndicator(color: C.pure, strokeWidth: 2.5),
                       ),
                     ),
                   ),
@@ -244,8 +248,12 @@ class PickedPhotos {
   final int max;
 
   String? get note {
-    if (skipped > 0) return 'Можно добавить не больше $max фото. Лишние не взяли: $skipped';
-    if (failed > 0) return 'Не удалось открыть файлов: $failed. Попробуйте другие фото';
+    if (skipped > 0)
+      return t('Можно добавить не больше $max фото. Лишние не взяли: $skipped',
+          'Эң көп $max сүрөт кошууга болот. Ашыктары алынган жок: $skipped');
+    if (failed > 0)
+      return t('Не удалось открыть файлов: $failed. Попробуйте другие фото',
+          'Ачылбаган файлдар: $failed. Башка сүрөттөрдү тандаңыз');
     return null;
   }
 }
@@ -333,7 +341,7 @@ class PhotoDraft {
       final batch = <Future<void>>[];
       for (final id in queue.skip(from).take(3)) {
         previous = _send(id, previous, add, onProgress).catchError((Object e) {
-          failure ??= e is BackendFailure ? e : const BackendFailure('Попробуйте ещё раз');
+          failure ??= e is BackendFailure ? e : BackendFailure(t('Попробуйте ещё раз', 'Дагы бир жолу аракет кылыңыз'));
         });
         batch.add(previous);
       }
@@ -398,7 +406,9 @@ class _PhotoDraftFieldState extends State<PhotoDraftField> {
         _note = picked.note;
       });
     } catch (_) {
-      if (mounted) setState(() => _note = 'Не получилось открыть галерею. Проверьте, разрешён ли доступ к фото');
+      if (mounted)
+        setState(() => _note = t('Не получилось открыть галерею. Проверьте, разрешён ли доступ к фото',
+            'Галерея ачылган жок. Сүрөттөргө уруксат берилгенин текшериңиз'));
     } finally {
       if (mounted) _setPicking(false);
     }
@@ -460,10 +470,10 @@ class PhotoEditGrid extends StatelessWidget {
             children: [
               Semantics(
                 button: true,
-                label: 'Фото ${i + 1}, открыть',
+                label: t('Фото ${i + 1}, открыть', '${i + 1}-сүрөт, ачуу'),
                 child: GestureDetector(
                   onTap: () => openPhotos(context, photos, i),
-                  child: ClipRRect(
+                  child: ClipRSuperellipse(
                     borderRadius: BorderRadius.circular(14),
                     child: WorkPhotoThumb(photo: photos[i], icon: 'camera'),
                   ),
@@ -474,13 +484,13 @@ class PhotoEditGrid extends StatelessWidget {
                   top: 0,
                   right: 0,
                   child: IconButton(
-                    tooltip: 'Удалить фото ${i + 1}',
+                    tooltip: t('Удалить фото ${i + 1}', '${i + 1}-сүрөттү өчүрүү'),
                     onPressed: () => onRemove(i),
                     icon: Container(
                       width: 28,
                       height: 28,
                       decoration: const BoxDecoration(color: Color(0xB3000000), shape: BoxShape.circle),
-                      child: const Center(child: Ic('close', size: 14, color: C.white, stroke: 2.4)),
+                      child: Center(child: Ic('close', size: 14, color: C.pure, stroke: 2.4)),
                     ),
                   ),
                 ),
@@ -491,18 +501,17 @@ class PhotoEditGrid extends StatelessWidget {
             color: C.white,
             radius: 14,
             border: Border.all(color: C.line, width: 1.5),
-            semanticLabel: 'Добавить фото',
+            semanticLabel: t('Добавить фото', 'Сүрөт кошуу'),
             onTap: adding ? null : onAdd,
             child: Center(
               child: adding
-                  ? const SizedBox(
-                      width: 24, height: 24, child: CircularProgressIndicator(color: C.ink, strokeWidth: 2.5))
+                  ? SizedBox(width: 24, height: 24, child: CircularProgressIndicator(color: C.ink, strokeWidth: 2.5))
                   : Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Ic('camera', size: 24),
                         const SizedBox(height: 6),
-                        Text('Добавить', style: ts(13, w: 600)),
+                        Text(t('Добавить', 'Кошуу'), style: ts(13, w: 600)),
                       ],
                     ),
             ),

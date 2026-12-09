@@ -2,12 +2,29 @@
 
 import 'dart:typed_data';
 
+import 'l10n.dart';
+
+/// Точка на карте: широта и долгота.
+typedef GeoPoint = ({double lat, double lng});
+
+/// Населённый пункт: город или «село области» (всё, что не город). Справочник — lib/geo_data.dart.
 class District {
-  const District(this.id, this.nameRu, this.nameKy);
+  const District(this.id, this.nameRu, this.nameKy, {this.regionId = 1, this.lat, this.lng, this.isCity = true});
 
   final int id;
   final String nameRu;
   final String nameKy;
+
+  /// Область (или Бишкек/Ош как отдельный регион).
+  final int regionId;
+
+  /// Центр города для карты. У «сёл области» координат нет.
+  final double? lat;
+  final double? lng;
+  final bool isCity;
+
+  /// Название на языке интерфейса.
+  String get name => pickName(nameRu, nameKy);
 }
 
 class CategoryGroup {
@@ -16,6 +33,9 @@ class CategoryGroup {
   final String id;
   final String nameRu;
   final String nameKy;
+
+  /// Название на языке интерфейса.
+  String get name => pickName(nameRu, nameKy);
 }
 
 class WorkCategory {
@@ -25,6 +45,9 @@ class WorkCategory {
   final String groupId;
   final String nameRu;
   final String nameKy;
+
+  /// Название на языке интерфейса.
+  String get name => pickName(nameRu, nameKy);
 
   /// Имя иконки из lib/icons.dart.
   final String icon;
@@ -70,6 +93,8 @@ class Executor {
     required this.kind,
     required this.categoryIds,
     required this.districtIds,
+    this.coversCountry = false,
+    this.regionIds = const [],
     this.brigadeSize,
     this.about = '',
     this.experienceYears,
@@ -90,6 +115,10 @@ class Executor {
   final String about;
   final int? experienceYears;
   final List<int> categoryIds;
+
+  /// Где работает: вся страна, целые области ([regionIds]) и отдельные города ([districtIds]).
+  final bool coversCountry;
+  final List<int> regionIds;
   final List<int> districtIds;
   final List<PriceFrom> prices;
 
@@ -156,6 +185,7 @@ class Order {
     this.selectedAt,
     this.closedAt,
     this.responsesCount = 0,
+    this.review,
   });
 
   final int id;
@@ -178,6 +208,9 @@ class Order {
   final DateTime? selectedAt;
   final DateTime? closedAt;
   final int responsesCount;
+
+  /// Мой отзыв о мастере по этому заказу. Есть только у закрытого.
+  final Review? review;
 
   /// Ждёт откликов: можно править, мастера откликаются.
   bool get isOpen => status == OrderStatus.open;
@@ -223,7 +256,7 @@ class Contact {
 }
 
 /// Объявление мастера или бригады: «Установка унитаза — от 1 500 сом» со своими фото.
-/// Районы у объявления те же, что в анкете исполнителя.
+/// Где работает исполнитель по объявлению — то же, что в анкете.
 class Listing {
   const Listing({
     required this.id,
@@ -259,7 +292,7 @@ class Listing {
 }
 
 /// Кому и о чём уведомление. Совпадает с полем kind в таблице notifications.
-enum NoticeKind { newOrder, directOrder, newResponse, selected, notSelected, closeReminder }
+enum NoticeKind { newOrder, directOrder, newResponse, selected, notSelected, closeReminder, newReview, newMessage }
 
 const noticeKindNames = {
   'new_order': NoticeKind.newOrder,
@@ -268,6 +301,8 @@ const noticeKindNames = {
   'selected': NoticeKind.selected,
   'not_selected': NoticeKind.notSelected,
   'close_reminder': NoticeKind.closeReminder,
+  'new_review': NoticeKind.newReview,
+  'new_message': NoticeKind.newMessage,
 };
 
 /// Уведомление внутри приложения.
@@ -292,4 +327,114 @@ class Notice {
 
   /// Про мой заказ (я заказчик) или про чужой (я мастер).
   bool get isAboutMyOrder => kind == NoticeKind.newResponse || kind == NoticeKind.closeReminder;
+}
+
+/// Отзыв заказчика о мастере после закрытого заказа.
+class Review {
+  const Review({
+    required this.id,
+    required this.orderId,
+    required this.executorId,
+    required this.rating,
+    required this.createdAt,
+    this.text = '',
+    this.author = '',
+    this.reply,
+    this.repliedAt,
+    this.isMine = false,
+  });
+
+  final int id;
+  final int orderId;
+  final String executorId;
+
+  /// От 1 до 5.
+  final int rating;
+  final String text;
+
+  /// «Айгуль С.»
+  final String author;
+
+  /// Ответ мастера. null — ещё не ответил.
+  final String? reply;
+  final DateTime? repliedAt;
+  final DateTime createdAt;
+
+  /// Я автор этого отзыва.
+  final bool isMine;
+
+  /// После ответа мастера отзыв не меняется.
+  bool get canEdit => isMine && reply == null;
+}
+
+/// Причина жалобы. Совпадает с полем reason в таблице reports.
+enum ReportReason { insult, fake, personalData, spam, other }
+
+Map<ReportReason, String> get reportReasonLabels => {
+      ReportReason.insult: t('Оскорбления или грубость', 'Кордоо же оройлук'),
+      ReportReason.fake: t('Неправда или накрутка', 'Калп же жасалма баа'),
+      ReportReason.personalData: t('Личные данные: телефон, адрес', 'Жеке маалымат: телефон, дарек'),
+      ReportReason.spam: t('Реклама или спам', 'Жарнама же спам'),
+      ReportReason.other: t('Другое', 'Башка'),
+    };
+
+const reportReasonCodes = {
+  ReportReason.insult: 'insult',
+  ReportReason.fake: 'fake',
+  ReportReason.personalData: 'personal_data',
+  ReportReason.spam: 'spam',
+  ReportReason.other: 'other',
+};
+
+/// Сообщение в чате заказа.
+class ChatMessage {
+  const ChatMessage({
+    required this.id,
+    required this.orderId,
+    required this.senderId,
+    required this.createdAt,
+    this.text = '',
+    this.photo,
+    this.readAt,
+  });
+
+  final int id;
+  final int orderId;
+  final String senderId;
+  final String text;
+
+  /// Фото к сообщению. В закрытом хранилище: ссылка временная.
+  final WorkPhoto? photo;
+
+  /// Когда прочитал получатель. null — ещё не прочитал.
+  final DateTime? readAt;
+  final DateTime createdAt;
+}
+
+/// Чат в списке: заказ, собеседник, последнее сообщение, сколько непрочитанных.
+class ChatSummary {
+  const ChatSummary({
+    required this.orderId,
+    required this.categoryId,
+    required this.description,
+    required this.status,
+    required this.iAmCustomer,
+    required this.otherName,
+    required this.sortAt,
+    this.last,
+    this.unread = 0,
+  });
+
+  final int orderId;
+  final int categoryId;
+  final String description;
+  final OrderStatus status;
+  final bool iAmCustomer;
+  final String otherName;
+  final ChatMessage? last;
+  final int unread;
+  final DateTime sortAt;
+
+  /// В отменённом заказе переписка только читается.
+  bool get canWrite => status == OrderStatus.assigned || status == OrderStatus.closed;
 }

@@ -4,20 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'backend.dart';
+import 'catalog_logic.dart';
 import 'catalog_screen.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'listing_logic.dart';
 import 'models.dart';
 import 'photos.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-const _red = Color(0xFFC03A3A);
-
 /// Открыть свои объявления. Нужна анкета мастера: без неё объявлять нечего.
 Future<void> openMyListings(BuildContext context) async {
   if (myExecutor.value == null) {
-    showSoon(context, 'Сначала заполните анкету мастера');
+    showSoon(context, t('Сначала заполните анкету мастера', 'Адегенде уста анкетасын толтуруңуз'));
     return;
   }
   await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const MyListingsScreen()));
@@ -59,7 +59,7 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
         final mine = snap.data?.$1;
         final full = mine != null && mine.length >= maxListings;
         return PaperPage(
-          title: 'Мои объявления',
+          title: t('Мои объявления', 'Менин жарыяларым'),
           bottom: mine == null
               ? null
               : Column(
@@ -70,12 +70,14 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                       Padding(
                         padding: const EdgeInsets.only(bottom: 10),
                         child: Text(
-                          'Это предел: $maxListings объявлений. Удалите ненужное, чтобы добавить новое',
+                          t('Это предел: $maxListings объявлений. Удалите ненужное, чтобы добавить новое',
+                              'Чеги ушул: $maxListings жарыя. Жаңысын кошуу үчүн керексизин өчүрүңүз'),
                           style: ts(14, color: C.muted),
                           textAlign: TextAlign.center,
                         ),
                       ),
-                    PrimaryButton(label: 'Добавить объявление', onTap: full ? null : () => _open(null)),
+                    PrimaryButton(
+                        label: t('Добавить объявление', 'Жарыя кошуу'), onTap: full ? null : () => _open(null)),
                   ],
                 ),
           child: () {
@@ -86,16 +88,17 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Не удалось загрузить объявления', style: ts(16, w: 600), textAlign: TextAlign.center),
+                      Text(t('Не удалось загрузить объявления', 'Жарыялар жүктөлгөн жок'),
+                          style: ts(16, w: 600), textAlign: TextAlign.center),
                       const SizedBox(height: 12),
-                      SecondaryButton(label: 'Повторить', onTap: _reload),
+                      SecondaryButton(label: t('Повторить', 'Кайталоо'), onTap: _reload),
                     ],
                   ),
                 ),
               );
             }
             final data = snap.data;
-            if (data == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+            if (data == null) return Center(child: CircularProgressIndicator(color: C.ink));
             return _list(data.$1, data.$2);
           }(),
         );
@@ -110,13 +113,17 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           Text(
-            'Объявление — это отдельная услуга с ценой и фото: «Установка унитаза — от 1 500 сом». '
-            'Заказчики находят объявления в поиске и фильтрах. Районы берутся из анкеты.',
+            t('Объявление — это отдельная услуга с ценой и фото: «Установка унитаза — от 1 500 сом». ',
+                    'Жарыя — баасы жана сүрөтү бар өзүнчө кызмат: «Унитаз орнотуу — 1 500 сомдон». ') +
+                t('Заказчики находят объявления в поиске и фильтрах. Где вы работаете — берётся из анкеты.',
+                    'Буйрутмачылар жарыяларды издөө жана фильтрлер аркылуу табышат. Кайда иштээриңиз анкетадан алынат.'),
             style: ts(14.5, color: C.muted, h: 1.4),
           ),
           if (e != null && !e.isActive) ...[
             const SizedBox(height: 14),
-            const _Notice(text: 'Анкета скрыта, поэтому объявления сейчас никто не видит. Включите её в профиле.'),
+            _Notice(
+                text: t('Анкета скрыта, поэтому объявления сейчас никто не видит. Включите её в профиле.',
+                    'Анкета жашырылган, ошондуктан жарыяларды азыр эч ким көрбөйт. Аны профилден күйгүзүңүз.')),
           ],
           const SizedBox(height: 18),
           if (mine.isEmpty)
@@ -124,12 +131,12 @@ class _MyListingsScreenState extends State<MyListingsScreen> {
               padding: const EdgeInsets.symmetric(vertical: 28),
               child: Column(
                 children: [
-                  const Ic('briefcase', size: 40, color: C.muted),
+                  Ic('briefcase', size: 40, color: C.muted),
                   const SizedBox(height: 12),
-                  Text('Объявлений пока нет', style: ts(17, w: 600)),
+                  Text(t('Объявлений пока нет', 'Азырынча жарыя жок'), style: ts(17, w: 600)),
                   const SizedBox(height: 6),
                   Text(
-                    'Добавьте первое: то, что вы делаете чаще всего',
+                    t('Добавьте первое: то, что вы делаете чаще всего', 'Биринчисин кошуңуз: эң көп жасаган ишиңизди'),
                     style: ts(14, color: C.muted),
                     textAlign: TextAlign.center,
                   ),
@@ -160,11 +167,11 @@ class _Notice extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(14)),
+      decoration: smoothDecoration(radius: 14, color: C.inkTint),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Ic('info', size: 18, color: C.muted),
+          Ic('info', size: 18, color: C.muted),
           const SizedBox(width: 8),
           Expanded(child: Text(text, style: ts(13.5, color: C.muted, h: 1.4))),
         ],
@@ -190,10 +197,10 @@ class _MyListingCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = listing;
     final (status, color) = missingCategory
-        ? ('Скрыто: специальности нет в анкете', _red)
+        ? (t('Скрыто: специальности нет в анкете', 'Жашырылган: адистик анкетада жок'), C.red)
         : l.isActive
-            ? ('Видно в поиске', C.greenText)
-            : ('Скрыто вами', C.muted);
+            ? (t('Видно в поиске', 'Издөөдө көрүнөт'), C.greenText)
+            : (t('Скрыто вами', 'Сиз жашыргансыз'), C.muted);
     return Tap(
       color: C.glass,
       radius: cardRadius,
@@ -204,7 +211,7 @@ class _MyListingCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: BorderRadius.circular(14),
             child: SizedBox(
               width: 64,
@@ -228,7 +235,7 @@ class _MyListingCard extends StatelessWidget {
               ],
             ),
           ),
-          const Ic('chevRight', size: 18, color: C.muted),
+          Ic('chevRight', size: 18, color: C.muted),
         ],
       ),
     );
@@ -299,7 +306,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
     _collect();
     final errors = [
       ...validateListingDraft(_d, allowedCategories: widget.executor.categoryIds),
-      if (_hasPrice && _d.priceFrom == null) 'Укажите цену или выберите «Договорная»',
+      if (_hasPrice && _d.priceFrom == null)
+        t('Укажите цену или выберите «Договорная»', 'Бааны жазыңыз же «Келишим баа» тандаңыз'),
     ];
     setState(() {
       _errors = errors;
@@ -328,7 +336,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
   Future<void> _savePhotos(int listingId) async {
     if (!_photos.hasChanges) return;
     void progress() {
-      if (mounted) setState(() => _progress = 'Отправляем фото, осталось ${_photos.pending}');
+      if (mounted)
+        setState(() => _progress =
+            t('Отправляем фото, осталось ${_photos.pending}', 'Сүрөттөр жөнөтүлүүдө, калды ${_photos.pending}'));
     }
 
     progress();
@@ -339,7 +349,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         onProgress: progress,
       );
     } on BackendFailure catch (e) {
-      throw BackendFailure('Объявление сохранено, но не все фото дошли. ${e.message}');
+      throw BackendFailure(t('Объявление сохранено, но не все фото дошли. ${e.message}',
+          'Жарыя сакталды, бирок бардык сүрөттөр жеткен жок. ${e.message}'));
     } finally {
       catalogRevision.value++;
       if (mounted) setState(() => _progress = null);
@@ -353,13 +364,18 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text('Удалить объявление?', style: ts(20, w: 700)),
-        content: Text('Оно пропадёт из поиска вместе с фото. Вернуть нельзя.', style: ts(15, h: 1.4)),
+        title: Text(t('Удалить объявление?', 'Жарыяны өчүрөсүзбү?'), style: ts(20, w: 700)),
+        content: Text(
+            t('Оно пропадёт из поиска вместе с фото. Вернуть нельзя.',
+                'Ал сүрөттөрү менен кошо издөөдөн жоголот. Кайтарууга болбойт.'),
+            style: ts(15, h: 1.4)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Не удалять', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t('Не удалять', 'Өчүрбөө'), style: ts(15, w: 600))),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Удалить', style: ts(15, w: 600, color: _red)),
+            child: Text(t('Удалить', 'Өчүрүү'), style: ts(15, w: 600, color: C.red)),
           ),
         ],
       ),
@@ -372,7 +388,8 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       await listingRepo.delete(l);
       messenger
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('Объявление удалено', style: ts(14, color: C.white))));
+        ..showSnackBar(
+            SnackBar(content: Text(t('Объявление удалено', 'Жарыя өчүрүлдү'), style: ts(14, color: C.onInk))));
       nav.pop(true);
     } on BackendFailure catch (e) {
       if (mounted) setState(() => _failure = e.message);
@@ -392,13 +409,18 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text(_isNew ? 'Выйти без сохранения?' : 'Не сохранять изменения?', style: ts(20, w: 700)),
-        content: Text('Всё, что вы написали, пропадёт.', style: ts(15, h: 1.4)),
+        title: Text(
+            _isNew
+                ? t('Выйти без сохранения?', 'Сактабай чыгасызбы?')
+                : t('Не сохранять изменения?', 'Өзгөртүүлөрдү сактабайсызбы?'),
+            style: ts(20, w: 700)),
+        content: Text(t('Всё, что вы написали, пропадёт.', 'Жазгандарыңыздын баары жоголот.'), style: ts(15, h: 1.4)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Остаться', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false), child: Text(t('Остаться', 'Калуу'), style: ts(15, w: 600))),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Выйти', style: ts(15, w: 600, color: _red)),
+            child: Text(t('Выйти', 'Чыгуу'), style: ts(15, w: 600, color: C.red)),
           ),
         ],
       ),
@@ -423,7 +445,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         if (!didPop) _onBack();
       },
       child: PaperPage(
-        title: _isNew ? 'Новое объявление' : 'Объявление',
+        title: _isNew ? t('Новое объявление', 'Жаңы жарыя') : t('Объявление', 'Жарыя'),
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -437,7 +459,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                 child: Text(p, style: ts(14, color: C.muted), textAlign: TextAlign.center),
               ),
             PrimaryButton(
-              label: _isNew ? 'Опубликовать' : 'Сохранить',
+              label: _isNew ? t('Опубликовать', 'Жарыялоо') : t('Сохранить', 'Сактоо'),
               busy: _busy || _picking,
               onTap: _save,
             ),
@@ -449,7 +471,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
             if (snap.hasError) {
               return Center(
                 child: SecondaryButton(
-                  label: 'Не загрузилось. Повторить',
+                  label: t('Не загрузилось. Повторить', 'Жүктөлгөн жок. Кайталоо'),
                   onTap: () => setState(() {
                     _data = cachedCatalog();
                   }),
@@ -457,7 +479,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
               );
             }
             final data = snap.data;
-            if (data == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+            if (data == null) return Center(child: CircularProgressIndicator(color: C.ink));
             return _form(data);
           },
         ),
@@ -471,15 +493,16 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
       children: [
         FormBlock(
-          title: 'Специальность',
-          subtitle: 'Из вашей анкеты. Нужна другая — сначала добавьте её в анкету',
+          title: t('Специальность', 'Адистик'),
+          subtitle: t('Из вашей анкеты. Нужна другая — сначала добавьте её в анкету',
+              'Анкетаңыздан. Башкасы керек болсо, адегенде аны анкетага кошуңуз'),
           child: Wrap(
             spacing: 8,
             runSpacing: 8,
             children: [
               for (final c in cats)
                 PickChip(
-                  label: c.nameRu,
+                  label: c.name,
                   icon: c.icon,
                   selected: _d.categoryId == c.id,
                   onTap: () {
@@ -491,20 +514,22 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           ),
         ),
         FormBlock(
-          title: 'Название',
-          subtitle: 'Что именно вы делаете. Его видят в поиске',
+          title: t('Название', 'Аталышы'),
+          subtitle: t('Что именно вы делаете. Его видят в поиске', 'Так эмне кыласыз. Аны издөөдө көрүшөт'),
           child: TextField(
             controller: _title,
             maxLength: maxListingTitle,
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => _clearErrors(),
             style: ts(16),
-            decoration: inputDecoration(hint: 'Например: Установка унитаза и раковины'),
+            decoration: inputDecoration(
+                hint: t('Например: Установка унитаза и раковины', 'Мисалы: Унитаз жана раковина орнотуу')),
           ),
         ),
         FormBlock(
-          title: 'Цена',
-          subtitle: 'Цена «от»: точную вы назовёте, когда увидите заказ',
+          title: t('Цена', 'Баа'),
+          subtitle: t(
+              'Цена «от»: точную вы назовёте, когда увидите заказ', 'Баа «баштап»: тагын буйрутманы көргөндө айтасыз'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -512,7 +537,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                 children: [
                   Expanded(
                     child: PickChip(
-                      label: 'Цена от',
+                      label: t('Цена от', 'Баасы'),
                       selected: _hasPrice,
                       onTap: () {
                         setState(() => _hasPrice = true);
@@ -523,7 +548,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: PickChip(
-                      label: 'Договорная',
+                      label: t('Договорная', 'Келишим баа'),
                       selected: !_hasPrice,
                       onTap: () {
                         setState(() => _hasPrice = false);
@@ -544,7 +569,7 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(9)],
                         onChanged: (_) => _clearErrors(),
                         style: ts(16),
-                        decoration: inputDecoration(label: 'от, сом'),
+                        decoration: inputDecoration(label: t('от, сом', 'баштап, сом')),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -552,10 +577,11 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
                       width: 130,
                       child: DropdownButtonFormField<String>(
                         initialValue: priceUnits.contains(_d.unit) ? _d.unit : '',
-                        decoration: inputDecoration(label: 'за'),
+                        decoration: inputDecoration(label: t('за', 'үчүн')),
                         style: ts(15),
                         items: [
-                          for (final u in priceUnits) DropdownMenuItem(value: u, child: Text(u.isEmpty ? 'работу' : u)),
+                          for (final u in priceUnits)
+                            DropdownMenuItem(value: u, child: Text(u.isEmpty ? t('работу', 'иш') : unitLabel(u))),
                         ],
                         onChanged: (v) => setState(() => _d.unit = v ?? ''),
                       ),
@@ -567,8 +593,9 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
           ),
         ),
         FormBlock(
-          title: 'Описание',
-          subtitle: 'По желанию: что входит в работу, сроки, гарантия',
+          title: t('Описание', 'Сүрөттөмө'),
+          subtitle: t('По желанию: что входит в работу, сроки, гарантия',
+              'Каалооңуз боюнча: ишке эмне кирет, мөөнөтү, кепилдик'),
           child: TextField(
             controller: _desc,
             minLines: 3,
@@ -577,13 +604,16 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
             textCapitalization: TextCapitalization.sentences,
             onChanged: (_) => _clearErrors(),
             style: ts(16, h: 1.4),
-            decoration: inputDecoration(hint: 'Например: демонтаж старого, установка, подключение. Гарантия год'),
+            decoration: inputDecoration(
+                hint: t('Например: демонтаж старого, установка, подключение. Гарантия год',
+                    'Мисалы: эскисин бузуу, орнотуу, туташтыруу. Кепилдик бир жыл')),
           ),
         ),
         FormBlock(
-          title: 'Фото',
-          subtitle: 'До $maxListingPhotos фото именно этой работы. Первое станет обложкой. '
-              'Без фото покажем обложку анкеты',
+          title: t('Фото', 'Сүрөт'),
+          subtitle: t('До $maxListingPhotos фото именно этой работы. Первое станет обложкой. ',
+                  'Дал ушул иштин $maxListingPhotos сүрөтүнө чейин. Биринчиси мукаба болот. ') +
+              t('Без фото покажем обложку анкеты', 'Сүрөт жок болсо, анкетанын мукабасын көрсөтөбүз'),
           child: PhotoDraftField(
             draft: _photos,
             enabled: !_busy,
@@ -592,23 +622,27 @@ class _ListingFormScreenState extends State<ListingFormScreen> {
         ),
         if (!_isNew) ...[
           FormBlock(
-            title: 'Видимость',
+            title: t('Видимость', 'Көрүнүү'),
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _d.isActive,
-              activeThumbColor: C.white,
-              activeTrackColor: C.green,
+              activeThumbColor: C.pure,
+              activeTrackColor: C.greenMark,
               onChanged: (v) => setState(() => _d.isActive = v),
-              title: Text('Показывать в поиске', style: ts(16, w: 500)),
+              title: Text(t('Показывать в поиске', 'Издөөдө көрсөтүү'), style: ts(16, w: 500)),
               subtitle: Text(
-                _d.isActive ? 'Заказчики видят объявление' : 'Скрыто, но не удалено: можно включить снова',
+                _d.isActive
+                    ? t('Заказчики видят объявление', 'Буйрутмачылар жарыяны көрүшөт')
+                    : t('Скрыто, но не удалено: можно включить снова',
+                        'Жашырылган, бирок өчүрүлгөн эмес: кайра күйгүзсө болот'),
                 style: ts(13.5, color: C.muted),
               ),
             ),
           ),
           Align(
             alignment: Alignment.centerLeft,
-            child: SecondaryButton(label: 'Удалить объявление', color: _red, onTap: _busy ? null : _delete),
+            child: SecondaryButton(
+                label: t('Удалить объявление', 'Жарыяны өчүрүү'), color: C.red, onTap: _busy ? null : _delete),
           ),
         ],
       ],

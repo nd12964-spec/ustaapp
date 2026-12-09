@@ -1,27 +1,31 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 
+import 'appearance.dart';
 import 'backend.dart';
 import 'catalog_screen.dart';
+import 'chat_logic.dart';
+import 'chat_screens.dart';
 import 'icons.dart';
+import 'l10n.dart';
+import 'mascot.dart';
+import 'my_place.dart';
+import 'order_form.dart';
 import 'profile_screen.dart';
 import 'push.dart';
 import 'screens.dart';
 import 'theme.dart';
+import 'wave.dart';
 import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await initBackend();
-  SystemChrome.setSystemUIOverlayStyle(
-    const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.dark,
-      statusBarBrightness: Brightness.light,
-      systemNavigationBarColor: Colors.white,
-      systemNavigationBarIconBrightness: Brightness.dark,
-    ),
-  );
+  await language.load();
+  await myPlace.load();
+  await appearance.load();
+  await mascot.load();
   runApp(const UstaApp());
   initPush();
 }
@@ -31,12 +35,20 @@ class UstaApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'Usta',
-      navigatorKey: appNavigator,
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(),
-      home: const Shell(),
+    return ListenableBuilder(
+      listenable: Listenable.merge([appearance, language]),
+      builder: (context, _) => MaterialApp(
+        title: 'Usta',
+        navigatorKey: appNavigator,
+        builder: (context, child) => MascotLayer(child: child ?? const SizedBox.shrink()),
+        debugShowCheckedModeBanner: false,
+        theme: buildTheme(),
+        themeAnimationDuration: Duration.zero,
+        locale: language.locale,
+        supportedLocales: const [Locale('ru'), Locale('ky')],
+        localizationsDelegates: GlobalMaterialLocalizations.delegates,
+        home: const Shell(),
+      ),
     );
   }
 }
@@ -59,14 +71,40 @@ class _ShellState extends State<Shell> {
     },
   );
 
+  /// Самое новое уведомление, которое уже видели: чтобы маскот реагировал только на новые.
+  int? _lastNotice;
+
+  /// Пришло новое уведомление, пока человек на вкладках: маскот выглядывает над нижним меню.
+  void _onNotices() {
+    final list = myNotices.value;
+    if (list == null) return;
+    final top = list.isEmpty ? 0 : list.first.id;
+    final before = _lastNotice;
+    _lastNotice = top;
+    if (before == null || top <= before || list.first.isRead) return;
+    // Открыт другой экран поверх вкладок — нижнего меню не видно, не выглядываем.
+    if (appNavigator.currentState?.canPop() ?? false) return;
+    mascot.peekFromBottom(key: 'notice-$top');
+  }
+
   @override
   void initState() {
     super.initState();
     _life;
+    _onNotices();
+    myNotices.addListener(_onNotices);
+    // Первое открытие за запуск: маскот здоровается. Если заказов нет — показывает, где их создать.
+    Future<void>.delayed(const Duration(milliseconds: 1500), () {
+      // Только на главной и если поверх неё ничего не открыто (вход, заказ и т. п.).
+      if (!mounted || _tab != 0 || (appNavigator.currentState?.canPop() ?? false)) return;
+      final none = myOrders.value?.isEmpty ?? true;
+      mascot.react(none ? MascotClip.point : MascotClip.wave, key: 'hello');
+    });
   }
 
   @override
   void dispose() {
+    myNotices.removeListener(_onNotices);
     _life.dispose();
     super.dispose();
   }
@@ -81,91 +119,75 @@ class _ShellState extends State<Shell> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: C.paper,
-      body: Stack(
+      // Шапка главной заходит под строку состояния, остальные вкладки — ниже неё.
+      body: IndexedStack(
+        index: _tab,
         children: [
-          const Positioned.fill(child: CustomPaint(painter: GridPainter(color: C.grid))),
-          SafeArea(
-            bottom: false,
-            child: IndexedStack(
-              index: _tab,
-              children: [
-                HomeScreen(onOpenCatalog: () => _go(1)),
-                const CatalogScreen(),
-                const SizedBox.shrink(),
-                ChatsScreen(onFindMaster: () => _go(1)),
-                const ProfileScreen(),
-              ],
-            ),
-          ),
+          HomeScreen(onOpenCatalog: () => _go(1)),
+          const SafeArea(bottom: false, child: CatalogScreen()),
+          const SizedBox.shrink(),
+          SafeArea(bottom: false, child: ChatsTab(onFindMaster: () => _go(1))),
+          const SafeArea(bottom: false, child: ProfileScreen()),
         ],
       ),
-      floatingActionButton: AiFab(
-        onTap: () {
+      bottomNavigationBar: BottomNav(
+        index: _tab,
+        onSelect: _go,
+        onCreate: () {
           HapticFeedback.mediumImpact();
-          showAiSheet(context);
+          openOrderForm(context);
         },
       ),
-      floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
-      bottomNavigationBar: BottomNav(index: _tab, onSelect: _go),
     );
   }
 }
 
-/// Центральная круглая оранжевая кнопка ИИ.
-class AiFab extends StatelessWidget {
-  const AiFab({super.key, required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: 'ИИ-помощник',
-      excludeSemantics: true,
-      child: Container(
-        width: 66,
-        height: 66,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: C.orange,
-          border: Border.all(color: C.white, width: 5),
-          boxShadow: const [BoxShadow(color: Color(0x61FF6A13), blurRadius: 20, offset: Offset(0, 8))],
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            customBorder: const CircleBorder(),
-            onTap: onTap,
-            child: const Center(child: Ic('spark', size: 26, stroke: 2)),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
+/// Плавающее меню вкладок с оранжевой «+» посередине: создать заказ.
 class BottomNav extends StatelessWidget {
-  const BottomNav({super.key, required this.index, required this.onSelect});
+  const BottomNav({super.key, required this.index, required this.onSelect, required this.onCreate});
 
   final int index;
   final ValueChanged<int> onSelect;
+  final VoidCallback onCreate;
 
-  Widget _item(int i, String icon, String label) {
+  /// Высота самого меню и отступ под ним.
+  static const double barHeight = 68;
+  static const double gap = 12;
+
+  Widget _item(int i, String icon, String label, {int badge = 0}) {
     final active = i == index;
     final color = active ? C.ink : C.muted;
     return Expanded(
       child: Semantics(
         button: true,
         selected: active,
-        label: label,
+        label: badge > 0 ? t('$label, непрочитанных: $badge', '$label, окулбаган: $badge') : label,
         excludeSemantics: true,
-        child: InkWell(
+        child: InkResponse(
           onTap: () => onSelect(i),
+          radius: 36,
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Ic(icon, size: 24, color: color, stroke: active ? 2.1 : 1.75),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  Ic(icon, size: 24, color: color, stroke: active ? 2.1 : 1.75),
+                  if (badge > 0)
+                    Positioned(
+                      right: -8,
+                      top: -4,
+                      child: Container(
+                        constraints: const BoxConstraints(minWidth: 16),
+                        height: 16,
+                        padding: const EdgeInsets.symmetric(horizontal: 4),
+                        decoration: smoothDecoration(
+                            radius: 999, color: C.badge, border: Border.all(color: C.white, width: 1.5)),
+                        child: Center(child: Text('$badge', style: ts(9.5, w: 700, color: C.pure))),
+                      ),
+                    ),
+                ],
+              ),
               const SizedBox(height: 4),
               Text(label, style: ts(11.5, w: active ? 700 : 500, color: color)),
             ],
@@ -177,31 +199,63 @@ class BottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: C.white,
-      child: Container(
-        decoration: const BoxDecoration(border: Border(top: BorderSide(color: C.line))),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 66,
-            child: Row(
-              children: [
-                _item(0, 'home', 'Главная'),
-                _item(1, 'search', 'Мастера'),
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.bottomCenter,
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 9),
-                      child: ExcludeSemantics(child: Text('ИИ', style: ts(11.5, w: 700))),
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.only(bottom: gap),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        child: SizedBox(
+          height: barHeight,
+          child: Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: smoothDecoration(
+                      radius: 26,
+                      color: C.white,
+                      border: Border.all(color: palette.dark ? C.line : palette.glassEdge),
+                      shadows: softShadow),
+                  child: ClipRSuperellipse(
+                    borderRadius: BorderRadius.circular(26),
+                    child: Material(
+                      type: MaterialType.transparency,
+                      child: Row(
+                        children: [
+                          _item(0, 'home', t('Главная', 'Башкы бет')),
+                          _item(1, 'search', t('Мастера', 'Усталар')),
+                          const Expanded(child: SizedBox.shrink()),
+                          // Значок: сколько чатов с непрочитанными сообщениями.
+                          ValueListenableBuilder(
+                            valueListenable: myChats,
+                            builder: (context, chats, _) =>
+                                _item(3, 'chat', t('Чаты', 'Чаттар'), badge: unreadChats(chats ?? const [])),
+                          ),
+                          _item(4, 'user', t('Профиль', 'Профиль')),
+                        ],
+                      ),
                     ),
                   ),
                 ),
-                _item(3, 'chat', 'Чаты'),
-                _item(4, 'user', 'Профиль'),
-              ],
-            ),
+              ),
+              Positioned(
+                top: -20,
+                left: 0,
+                right: 0,
+                child: Center(
+                  child: Semantics(
+                    button: true,
+                    label: t('Создать заказ', 'Буйрутма түзүү'),
+                    excludeSemantics: true,
+                    child: Tap(
+                      radius: 999,
+                      onTap: onCreate,
+                      child: const AccentCircle(size: 60, icon: 'plus', iconSize: 28, shadow: true),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),

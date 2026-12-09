@@ -1,13 +1,14 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:usta/geo.dart';
 import 'package:usta/backend.dart';
 import 'package:usta/demo_backend.dart';
 import 'package:usta/models.dart';
 import 'package:usta/photo_logic.dart';
 import 'package:usta/profile_logic.dart';
 
-ExecutorDraft _valid() => ExecutorDraft(categoryIds: {1}, districtIds: {2});
+ExecutorDraft _valid() => ExecutorDraft(categoryIds: {1}, area: const Area(cities: {1}));
 
 void main() {
   group('normalizeKgPhone', () {
@@ -24,7 +25,15 @@ void main() {
     });
 
     test('отклоняет чужие и неполные номера', () {
-      for (final input in ['', '12345', '55512345', '5551234567', '+7 701 123 45 67', '012345678', '+996 055 123 456']) {
+      for (final input in [
+        '',
+        '12345',
+        '55512345',
+        '5551234567',
+        '+7 701 123 45 67',
+        '012345678',
+        '+996 055 123 456'
+      ]) {
         expect(normalizeKgPhone(input), isNull, reason: input);
       }
     });
@@ -45,11 +54,11 @@ void main() {
   });
 
   group('validateExecutorDraft', () {
-    test('минимальная анкета: специальность и район', () {
+    test('минимальная анкета: специальность и где работает', () {
       expect(validateExecutorDraft(_valid()), isEmpty);
       expect(validateExecutorDraft(ExecutorDraft()), [
         'Выберите хотя бы одну специальность',
-        'Выберите хотя бы один район',
+        'Выберите, где вы работаете',
       ]);
     });
 
@@ -83,14 +92,16 @@ void main() {
         kind: ExecutorKind.master,
         brigadeSize: 4, // у мастера размер бригады не отправляется
         categoryIds: {12, 1},
-        districtIds: {3},
+        area: const Area(regions: {3}, cities: {16, 1}),
         prices: [const PriceFrom(' Плитка ', 700, 'м²')],
       );
       expect(d.toJson(), {
         'kind': 'master',
         'brigade_size': null,
         'category_ids': [1, 12],
-        'district_ids': [3],
+        'covers_country': false,
+        'region_ids': [3],
+        'district_ids': [1], // Токмок (16) уже входит в Чуйскую область
         'experience_years': null,
         'about': '',
         'prices': [

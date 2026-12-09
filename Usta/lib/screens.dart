@@ -6,10 +6,11 @@ import 'catalog_screen.dart';
 import 'data.dart';
 import 'executor_form.dart';
 import 'icons.dart';
-import 'notice_screen.dart';
+import 'l10n.dart';
 import 'order_screen.dart';
 import 'response_screens.dart';
 import 'theme.dart';
+import 'wave.dart';
 import 'widgets.dart';
 
 void openStage(BuildContext context, int index) {
@@ -19,55 +20,13 @@ void openStage(BuildContext context, int index) {
 void startDemoProject(BuildContext context, String type) {
   HapticFeedback.mediumImpact();
   app.startProject(type);
-  showSoon(context, 'Проект «${app.projectName}» создан. Это демо: этапы пока как у дома');
+  showSoon(
+      context,
+      t('Проект «${app.projectName}» создан. Это демо: этапы пока как у дома',
+          '«${app.projectName}» долбоору түзүлдү. Бул демо: этаптар азырынча үйдүкүндөй'));
 }
 
-class HomeHeader extends StatelessWidget {
-  const HomeHeader({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                ListenableBuilder(
-                  listenable: auth,
-                  builder: (context, _) {
-                    final name = auth.account?.firstName.trim() ?? '';
-                    return Text(name.isEmpty ? 'Салам!' : 'Салам, $name', style: ts(26, w: 700, h: 1.2, ls: -0.5));
-                  },
-                ),
-                Tap(
-                  minHeight: 40,
-                  onTap: () => showSoon(context, 'Пока работаем только в Бишкеке'),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Ic('pin', size: 18, color: C.muted),
-                      const SizedBox(width: 6),
-                      Text('Бишкек', style: ts(15, w: 500, color: C.muted)),
-                      const SizedBox(width: 4),
-                      const Ic('chevDown', size: 16, color: C.muted),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const NoticeBell(),
-        ],
-      ),
-    );
-  }
-}
-
-/// Главная по ТЗ: ИИ-строка, категории, «Мои заказы», для мастеров — новые заказы.
+/// Главная по ТЗ: ИИ-строка на «волне», услуги, «Мои заказы», для мастеров — новые заказы.
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key, required this.onOpenCatalog});
 
@@ -79,17 +38,17 @@ class HomeScreen extends StatelessWidget {
       valueListenable: myExecutor,
       builder: (context, me, _) {
         return SingleChildScrollView(
-          padding: const EdgeInsets.only(bottom: 48),
+          padding: const EdgeInsets.only(bottom: 32),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const HomeHeader(),
-              const Padding(padding: EdgeInsets.fromLTRB(20, 14, 20, 0), child: AiPanel()),
-              const SizedBox(height: 28),
-              SectionHeader('Категории', action: 'Все', onAction: onOpenCatalog),
+              HomeHero(onFindMaster: onOpenCatalog),
+              const SizedBox(height: 24),
+              SectionHeader(t('Популярные услуги', 'Популярдуу кызматтар'),
+                  action: t('Все', 'Баары'), onAction: onOpenCatalog),
               const SizedBox(height: 12),
-              const Padding(padding: EdgeInsets.symmetric(horizontal: 20), child: HomeCategories()),
-              const SizedBox(height: 32),
+              const HomeCategories(),
+              const SizedBox(height: 28),
               const MyOrdersSection(),
               if (me != null) ...[
                 const SizedBox(height: 32),
@@ -126,8 +85,8 @@ class _StageNode extends StatelessWidget {
       return Container(
         width: 26,
         height: 26,
-        decoration: const BoxDecoration(color: C.ink, shape: BoxShape.circle),
-        child: const Center(child: Ic('check', size: 15, color: C.white, stroke: 3)),
+        decoration: BoxDecoration(color: C.ink, shape: BoxShape.circle),
+        child: Center(child: Ic('check', size: 15, color: C.onInk, stroke: 3)),
       );
     }
     if (now) {
@@ -136,11 +95,7 @@ class _StageNode extends StatelessWidget {
         child: Container(
           width: 20,
           height: 20,
-          decoration: BoxDecoration(
-            color: C.orange,
-            borderRadius: BorderRadius.circular(3),
-            border: Border.all(color: C.ink, width: 2),
-          ),
+          decoration: smoothDecoration(radius: 3, color: C.orange, border: Border.all(color: C.ink, width: 2)),
         ),
       );
     }
@@ -150,7 +105,7 @@ class _StageNode extends StatelessWidget {
       decoration: BoxDecoration(
         color: C.white,
         shape: BoxShape.circle,
-        border: Border.all(color: const Color(0x7313284D), width: 1.5),
+        border: Border.all(color: C.ink.withValues(alpha: 0.45), width: 1.5),
       ),
     );
   }
@@ -169,14 +124,15 @@ class ProjectScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(app.hasProject ? 'Мой проект' : 'Проект', style: ts(26, w: 700, ls: -0.5)),
+              Text(app.hasProject ? t('Мой проект', 'Менин долбоорум') : t('Проект', 'Долбоор'),
+                  style: ts(26, w: 700, ls: -0.5)),
               const SizedBox(height: 16),
               if (!app.hasProject)
                 StartProjectCard(onPick: (t) => startDemoProject(context, t))
               else ...[
                 ProjectCard(onOpenStage: (i) => openStage(context, i)),
                 const SizedBox(height: 28),
-                Text('Все этапы', style: ts(20, w: 600, ls: -0.2)),
+                Text(t('Все этапы', 'Бардык этаптар'), style: ts(20, w: 600, ls: -0.2)),
                 const SizedBox(height: 12),
                 for (var i = 0; i < stages.length; i++) ...[
                   if (i > 0) const SizedBox(height: 10),
@@ -201,7 +157,7 @@ class _StageRow extends StatelessWidget {
     final s = stages[index];
     final done = index < app.currentStage;
     final now = index == app.currentStage;
-    final status = done ? 'Готово' : (now ? 'Идут работы' : 'Впереди');
+    final status = done ? t('Готово', 'Даяр') : (now ? t('Идут работы', 'Иштер жүрүүдө') : t('Впереди', 'Алдыда'));
     return Tap(
       color: C.white,
       radius: 16,
@@ -225,7 +181,7 @@ class _StageRow extends StatelessWidget {
               ],
             ),
           ),
-          const Ic('chevRight', size: 20, color: C.muted),
+          Ic('chevRight', size: 20, color: C.muted),
         ],
       ),
     );
@@ -246,17 +202,17 @@ class StageScreen extends StatelessWidget {
     Color bg;
     bool dot;
     if (index < cur) {
-      statusText = 'Готово';
+      statusText = t('Готово', 'Даяр');
       fg = C.greenText;
       bg = C.greenTint;
       dot = true;
     } else if (index == cur) {
-      statusText = 'Идут работы';
+      statusText = t('Идут работы', 'Иштер жүрүүдө');
       fg = C.greenText;
       bg = C.greenTint;
       dot = true;
     } else {
-      statusText = 'Впереди';
+      statusText = t('Впереди', 'Алдыда');
       fg = C.muted;
       bg = C.inkTint;
       dot = false;
@@ -281,7 +237,7 @@ class StageScreen extends StatelessWidget {
                           color: C.white,
                           radius: 16,
                           border: Border.all(color: C.line),
-                          semanticLabel: 'Назад',
+                          semanticLabel: t('Назад', 'Артка'),
                           onTap: () => Navigator.of(context).maybePop(),
                           child: const SizedBox(
                             width: 48,
@@ -306,7 +262,8 @@ class StageScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Этап ${index + 1} из ${stages.length}', style: ts(14, color: C.muted)),
+                        Text(t('Этап ${index + 1} из ${stages.length}', 'Этап ${index + 1} / ${stages.length}'),
+                            style: ts(14, color: C.muted)),
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -319,7 +276,7 @@ class StageScreen extends StatelessWidget {
                             const SizedBox(width: 12),
                             Container(
                               padding: const EdgeInsets.fromLTRB(10, 6, 12, 6),
-                              decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+                              decoration: smoothDecoration(radius: 999, color: bg),
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
@@ -327,7 +284,7 @@ class StageScreen extends StatelessWidget {
                                     Container(
                                       width: 8,
                                       height: 8,
-                                      decoration: const BoxDecoration(color: C.green, shape: BoxShape.circle),
+                                      decoration: BoxDecoration(color: C.greenMark, shape: BoxShape.circle),
                                     ),
                                     const SizedBox(width: 6),
                                   ],
@@ -344,11 +301,7 @@ class StageScreen extends StatelessWidget {
                     padding: const EdgeInsets.fromLTRB(20, 18, 20, 0),
                     child: Container(
                       padding: const EdgeInsets.fromLTRB(18, 14, 18, 12),
-                      decoration: BoxDecoration(
-                        color: C.white,
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: softShadow,
-                      ),
+                      decoration: smoothDecoration(radius: 20, color: C.white, shadows: softShadow),
                       child: StageLine(
                         current: cur,
                         selected: index,
@@ -367,18 +320,22 @@ class StageScreen extends StatelessWidget {
                       color: C.ink,
                       radius: 16,
                       minHeight: 56,
-                      shadow: const [BoxShadow(color: Color(0x3813284D), blurRadius: 20, offset: Offset(0, 8))],
+                      shadow: const [BoxShadow(color: Color(0x38092634), blurRadius: 20, offset: Offset(0, 8))],
                       onTap: () {
                         HapticFeedback.mediumImpact();
-                        showSoon(context, 'Создание заказа за 3 шага — следующий этап разработки');
+                        showSoon(
+                            context,
+                            t('Создание заказа за 3 шага — следующий этап разработки',
+                                '3 кадамда буйрутма түзүү — иштеп чыгуунун кийинки этабы'));
                       },
                       child: Center(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Ic('plus', size: 20, color: C.white, stroke: 2.2),
+                            Ic('plus', size: 20, color: C.onInk, stroke: 2.2),
                             const SizedBox(width: 8),
-                            Text('Создать заказ на этот этап', style: ts(16, w: 600, color: C.white)),
+                            Text(t('Создать заказ на этот этап', 'Бул этапка буйрутма түзүү'),
+                                style: ts(16, w: 600, color: C.onInk)),
                           ],
                         ),
                       ),
@@ -387,24 +344,31 @@ class StageScreen extends StatelessWidget {
                   const SizedBox(height: 32),
                   SectionHeader(
                     s.mastersTitle,
-                    action: 'Все',
-                    onAction: () => showSoon(context, 'Полный список мастеров появится в следующей версии'),
+                    action: t('Все', 'Баары'),
+                    onAction: () => showSoon(
+                        context,
+                        t('Полный список мастеров появится в следующей версии',
+                            'Усталардын толук тизмеси кийинки версияда чыгат')),
                   ),
                   const SizedBox(height: 12),
                   Carousel(children: [for (final m in s.masters) MasterCard(m: m)]),
                   const SizedBox(height: 32),
                   SectionHeader(
-                    'Материалы',
-                    action: 'Все',
-                    onAction: () => showSoon(context, 'Каталог материалов появится в следующей версии'),
+                    t('Материалы', 'Материалдар'),
+                    action: t('Все', 'Баары'),
+                    onAction: () => showSoon(
+                        context,
+                        t('Каталог материалов появится в следующей версии',
+                            'Материалдар каталогу кийинки версияда чыгат')),
                   ),
                   const SizedBox(height: 12),
                   MatGrid(items: s.materials),
                   const SizedBox(height: 32),
                   SectionHeader(
-                    'Техника',
-                    action: 'Все',
-                    onAction: () => showSoon(context, 'Каталог техники появится в следующей версии'),
+                    t('Техника', 'Техника'),
+                    action: t('Все', 'Баары'),
+                    onAction: () => showSoon(context,
+                        t('Каталог техники появится в следующей версии', 'Техника каталогу кийинки версияда чыгат')),
                   ),
                   const SizedBox(height: 12),
                   Carousel(children: [for (final e in s.equipment) EquipCard(e: e)]),
@@ -415,64 +379,6 @@ class StageScreen extends StatelessWidget {
                   ),
                 ],
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class ChatsScreen extends StatelessWidget {
-  const ChatsScreen({super.key, required this.onFindMaster});
-
-  final VoidCallback onFindMaster;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 48),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text('Чаты', style: ts(26, w: 700, ls: -0.5)),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(24),
-            decoration: BoxDecoration(
-              color: C.white,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: C.line),
-            ),
-            child: Column(
-              children: [
-                Container(
-                  width: 64,
-                  height: 64,
-                  decoration: const BoxDecoration(color: C.inkTint, shape: BoxShape.circle),
-                  child: const Center(child: Ic('chat', size: 28)),
-                ),
-                const SizedBox(height: 16),
-                Text('Пока нет переписок', style: ts(18, w: 700)),
-                const SizedBox(height: 6),
-                Text(
-                  'Чат с мастером откроется, когда вы выберете его исполнителем заказа. Заказы и чаты появятся скоро.',
-                  textAlign: TextAlign.center,
-                  style: ts(14, h: 1.45, color: C.muted),
-                ),
-                const SizedBox(height: 18),
-                Tap(
-                  color: C.ink,
-                  radius: 14,
-                  minHeight: 48,
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  onTap: onFindMaster,
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text('Найти мастера', style: ts(15, w: 600, color: C.white)),
-                  ),
-                ),
-              ],
             ),
           ),
         ],
