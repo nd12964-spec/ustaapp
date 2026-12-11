@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import 'data.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'order_form.dart';
 import 'theme.dart';
 
@@ -23,7 +24,7 @@ void showSoon(BuildContext context, String text) {
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
-      content: Text(text, style: ts(14, color: C.white, h: 1.35)),
+      content: Text(text, style: ts(14, color: C.onInk, h: 1.35)),
       duration: const Duration(seconds: 3),
     ),
   );
@@ -68,18 +69,17 @@ class _TapState extends State<Tap> {
 
   @override
   Widget build(BuildContext context) {
-    final br = BorderRadius.circular(widget.radius);
     final lifted = widget.lift && _pressed && !MediaQuery.of(context).disableAnimations;
-    final decoration = BoxDecoration(
+    final decoration = smoothDecoration(
       color: widget.color,
-      borderRadius: br,
+      radius: widget.radius,
       border: widget.border,
-      boxShadow: lifted ? liftShadow : widget.shadow,
+      shadows: lifted ? liftShadow : widget.shadow,
     );
     final content = Material(
       type: MaterialType.transparency,
       child: InkWell(
-        borderRadius: br,
+        customBorder: smoothShape(widget.radius),
         onTap: widget.onTap,
         onHighlightChanged: widget.lift ? (v) => setState(() => _pressed = v) : null,
         child: ConstrainedBox(
@@ -196,7 +196,7 @@ class StatusPill extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.fromLTRB(8, 4, 9, 4),
-      decoration: BoxDecoration(color: C.white, borderRadius: BorderRadius.circular(999)),
+      decoration: smoothDecoration(radius: 999, color: C.white),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: online
@@ -204,12 +204,12 @@ class StatusPill extends StatelessWidget {
                 Container(
                   width: 8,
                   height: 8,
-                  decoration: const BoxDecoration(color: C.green, shape: BoxShape.circle),
+                  decoration: BoxDecoration(color: C.greenMark, shape: BoxShape.circle),
                 ),
                 const SizedBox(width: 6),
-                Text('в сети', style: ts(12, w: 600, color: C.greenText)),
+                Text(t('в сети', 'тармакта'), style: ts(12, w: 600, color: C.greenText)),
               ]
-            : [Text('был сегодня', style: ts(12, w: 500, color: C.muted))],
+            : [Text(t('был сегодня', 'бүгүн кирген'), style: ts(12, w: 500, color: C.muted))],
       ),
     );
   }
@@ -235,7 +235,7 @@ class RatingLine extends StatelessWidget {
         if (r != null)
           Flexible(
             child: Text(
-              ' ($r ${plural(r, 'отзыв', 'отзыва', 'отзывов')})',
+              ' ($r ${plural(r, t('отзыв', 'пикир'), t('отзыва', 'пикир'), t('отзывов', 'пикир'))})',
               style: ts(size, color: C.muted),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -289,7 +289,7 @@ class MasterCard extends StatelessWidget {
         shadow: softShadow,
         lift: true,
         onTap: () => showMasterSheet(context, m),
-        child: ClipRRect(
+        child: ClipRSuperellipse(
           borderRadius: BorderRadius.circular(cardRadius - 1),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -338,8 +338,9 @@ class MatCard extends StatelessWidget {
       border: glassBorder,
       shadow: softShadow,
       lift: true,
-      onTap: () => showSoon(context, 'Карточка товара появится в следующей версии'),
-      child: ClipRRect(
+      onTap: () => showSoon(
+          context, t('Карточка товара появится в следующей версии', 'Товардын карточкасы кийинки версияда чыгат')),
+      child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(cardRadius - 1),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -353,8 +354,9 @@ class MatCard extends StatelessWidget {
                     top: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(color: C.greenTint, borderRadius: BorderRadius.circular(999)),
-                      child: Text('ниже средней цены', style: ts(11.5, w: 600, color: C.greenText)),
+                      decoration: smoothDecoration(radius: 999, color: C.greenTint),
+                      child: Text(t('ниже средней цены', 'орточо баадан арзан'),
+                          style: ts(11.5, w: 600, color: C.greenText)),
                     ),
                   ),
               ],
@@ -411,8 +413,9 @@ class EquipCard extends StatelessWidget {
         border: glassBorder,
         shadow: softShadow,
         lift: true,
-        onTap: () => showSoon(context, 'Бронирование техники появится в следующей версии'),
-        child: ClipRRect(
+        onTap: () => showSoon(
+            context, t('Бронирование техники появится в следующей версии', 'Техниканы брондоо кийинки версияда чыгат')),
+        child: ClipRSuperellipse(
           borderRadius: BorderRadius.circular(cardRadius - 1),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -540,12 +543,7 @@ class _OrderTileState extends State<OrderTile> {
     final o = widget.o;
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: C.glass,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: glassBorder,
-        boxShadow: softShadow,
-      ),
+      decoration: smoothDecoration(radius: cardRadius, color: C.glass, border: glassBorder, shadows: softShadow),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -567,9 +565,9 @@ class _OrderTileState extends State<OrderTile> {
                 Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Ic('check', size: 18, color: C.greenText, stroke: 2.4),
+                    Ic('check', size: 18, color: C.greenText, stroke: 2.4),
                     const SizedBox(width: 6),
-                    Text('Отклик отправлен', style: ts(14, w: 600, color: C.greenText)),
+                    Text(t('Отклик отправлен', 'Сунуш жөнөтүлдү'), style: ts(14, w: 600, color: C.greenText)),
                   ],
                 )
               else
@@ -584,7 +582,7 @@ class _OrderTileState extends State<OrderTile> {
                   },
                   child: Center(
                     widthFactor: 1,
-                    child: Text('Откликнуться', style: ts(14, w: 600, color: C.white)),
+                    child: Text(t('Откликнуться', 'Сунуш берүү'), style: ts(14, w: 600, color: C.onInk)),
                   ),
                 ),
             ],
@@ -607,14 +605,15 @@ class UrgentButton extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
       onTap: () {
         HapticFeedback.mediumImpact();
-        showSoon(context, 'Срочный заказ появится вместе с созданием заказов');
+        showSoon(context,
+            t('Срочный заказ появится вместе с созданием заказов', 'Шашылыш буйрутма буйрутма түзүү менен кошо чыгат'));
       },
       child: Row(
         children: [
           Container(
             width: 44,
             height: 44,
-            decoration: BoxDecoration(color: C.orange, borderRadius: BorderRadius.circular(12)),
+            decoration: smoothDecoration(radius: 12, color: C.orange),
             child: const Center(child: Ic('zap', size: 22)),
           ),
           const SizedBox(width: 12),
@@ -622,167 +621,16 @@ class UrgentButton extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('Срочный заказ', style: ts(16, w: 700)),
+                Text(t('Срочный заказ', 'Шашылыш буйрутма'), style: ts(16, w: 700)),
                 const SizedBox(height: 2),
-                Text('Мастера рядом получат уведомление сразу', style: ts(13, color: C.muted)),
+                Text(t('Мастера рядом получат уведомление сразу', 'Жакын жердеги усталар дароо эскертме алышат'),
+                    style: ts(13, color: C.muted)),
               ],
             ),
           ),
           const SizedBox(width: 8),
           const Ic('chevRight', size: 20),
         ],
-      ),
-    );
-  }
-}
-
-/// Главный ИИ-блок: «синька» с белой сеткой.
-class AiPanel extends StatefulWidget {
-  const AiPanel({super.key});
-
-  @override
-  State<AiPanel> createState() => _AiPanelState();
-}
-
-class _AiPanelState extends State<AiPanel> {
-  final TextEditingController _ctrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _ctrl.dispose();
-    super.dispose();
-  }
-
-  void _ask(String mode) {
-    HapticFeedback.mediumImpact();
-    FocusScope.of(context).unfocus();
-    showAiSheet(context, query: _ctrl.text.trim(), mode: mode);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    const faint = Color(0xB8FFFFFF);
-    return Container(
-      decoration: BoxDecoration(
-        color: C.ink,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: const [BoxShadow(color: Color(0x4713284D), blurRadius: 32, offset: Offset(0, 14))],
-      ),
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: CustomPaint(
-          painter: const GridPainter(color: Color(0x0FFFFFFF), step: 20),
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 18),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Semantics(
-                  header: true,
-                  child: Text(
-                    'Сфотографируй или расскажи, что нужно',
-                    style: ts(22, w: 600, h: 1.24, ls: -0.2, color: C.white, display: true),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  'ИИ составит текст заказа и подберёт категорию',
-                  style: ts(15, h: 1.45, color: const Color(0xCCFFFFFF)),
-                ),
-                const SizedBox(height: 14),
-                Container(
-                  padding: const EdgeInsets.fromLTRB(16, 6, 6, 6),
-                  decoration: BoxDecoration(color: C.white, borderRadius: BorderRadius.circular(16)),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: _ctrl,
-                          style: ts(16),
-                          cursorColor: C.ink,
-                          textInputAction: TextInputAction.send,
-                          onSubmitted: (_) => _ask('text'),
-                          decoration: InputDecoration(
-                            hintText: 'Например: трещина над окном',
-                            hintStyle: ts(16, color: C.muted),
-                            border: InputBorder.none,
-                            enabledBorder: InputBorder.none,
-                            focusedBorder: InputBorder.none,
-                            isDense: true,
-                            contentPadding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Tap(
-                        color: C.ink,
-                        radius: 12,
-                        semanticLabel: 'Отправить',
-                        onTap: () => _ask('text'),
-                        child: const SizedBox(
-                          width: 44,
-                          height: 44,
-                          child: Center(child: Ic('arrowUp', size: 20, color: C.white)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Tap(
-                        color: C.orange,
-                        radius: 16,
-                        onTap: () => _ask('photo'),
-                        child: SizedBox(
-                          height: 54,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Ic('camera', size: 22),
-                              const SizedBox(width: 8),
-                              Text('Фото', style: ts(16, w: 600)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Tap(
-                        color: const Color(0x1AFFFFFF),
-                        radius: 16,
-                        border: Border.all(color: const Color(0x52FFFFFF)),
-                        onTap: () => _ask('voice'),
-                        child: SizedBox(
-                          height: 54,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Ic('mic', size: 22, color: C.white),
-                              const SizedBox(width: 8),
-                              Text('Голос', style: ts(16, w: 600, color: C.white)),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    const Ic('info', size: 15, color: faint),
-                    const SizedBox(width: 6),
-                    Expanded(child: Text('Скоро. Цен и диагнозов ИИ не ставит', style: ts(12.5, color: faint))),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
       ),
     );
   }
@@ -854,7 +702,7 @@ class _StageLineState extends State<StageLine> with SingleTickerProviderStateMix
     final done = i < widget.current;
     final now = i == widget.current;
     final strong = now || i == widget.selected;
-    final status = done ? 'готово' : (now ? 'сейчас' : 'впереди');
+    final status = done ? t('готово', 'даяр') : (now ? t('сейчас', 'азыр') : t('впереди', 'алдыда'));
     final label = OverflowBox(
       maxWidth: 140,
       child: Text(
@@ -875,8 +723,8 @@ class _StageLineState extends State<StageLine> with SingleTickerProviderStateMix
       node = Container(
         width: 22,
         height: 22,
-        decoration: const BoxDecoration(color: C.ink, shape: BoxShape.circle),
-        child: const Center(child: Ic('check', size: 13, color: C.white, stroke: 3)),
+        decoration: BoxDecoration(color: C.ink, shape: BoxShape.circle),
+        child: Center(child: Ic('check', size: 13, color: C.onInk, stroke: 3)),
       );
     } else if (now) {
       node = AnimatedBuilder(
@@ -888,17 +736,13 @@ class _StageLineState extends State<StageLine> with SingleTickerProviderStateMix
             child: Container(
               width: 18,
               height: 18,
-              decoration: BoxDecoration(
-                color: C.orange,
-                borderRadius: BorderRadius.circular(3),
-                border: Border.all(color: C.ink, width: 2),
-                boxShadow: [
-                  BoxShadow(
-                    color: C.orange.withAlpha((128 * (1 - t)).round()),
-                    spreadRadius: 11 * t,
-                  ),
-                ],
-              ),
+              decoration:
+                  smoothDecoration(radius: 3, color: C.orange, border: Border.all(color: C.ink, width: 2), shadows: [
+                BoxShadow(
+                  color: C.orange.withAlpha((128 * (1 - t)).round()),
+                  spreadRadius: 11 * t,
+                ),
+              ]),
             ),
           );
         },
@@ -910,7 +754,7 @@ class _StageLineState extends State<StageLine> with SingleTickerProviderStateMix
         decoration: BoxDecoration(
           color: C.white,
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0x7313284D), width: 1.5),
+          border: Border.all(color: C.ink.withValues(alpha: 0.45), width: 1.5),
         ),
       );
     }
@@ -918,7 +762,7 @@ class _StageLineState extends State<StageLine> with SingleTickerProviderStateMix
     final onTap = widget.onTap;
     return Semantics(
       button: onTap != null,
-      label: 'Этап ${i + 1}, ${s.name}, $status',
+      label: t('Этап ${i + 1}, ${s.name}, $status', 'Этап ${i + 1}, ${s.name}, $status'),
       excludeSemantics: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -1001,12 +845,7 @@ class ProjectCard extends StatelessWidget {
     final s = stages[app.currentStage];
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: C.glass,
-        borderRadius: BorderRadius.circular(projectCardRadius),
-        border: glassBorder,
-        boxShadow: softShadow,
-      ),
+      decoration: smoothDecoration(radius: projectCardRadius, color: C.glass, border: glassBorder, shadows: softShadow),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1020,7 +859,8 @@ class ProjectCard extends StatelessWidget {
                     Text(app.projectName, style: ts(18, w: 700, ls: -0.2)),
                     const SizedBox(height: 3),
                     Text(
-                      '${app.projectMeta}, этап ${app.currentStage + 1} из ${stages.length}',
+                      t('${app.projectMeta}, этап ${app.currentStage + 1} из ${stages.length}',
+                          '${app.projectMeta}, этап ${app.currentStage + 1} / ${stages.length}'),
                       style: ts(14, color: C.muted),
                     ),
                   ],
@@ -1032,7 +872,7 @@ class ProjectCard extends StatelessWidget {
                 children: [
                   Text('${app.percent}%', style: ts(22, w: 600, h: 1, display: true)),
                   const SizedBox(height: 5),
-                  Text('готово', style: ts(12.5, color: C.muted)),
+                  Text(t('готово', 'даяр'), style: ts(12.5, color: C.muted)),
                 ],
               ),
             ],
@@ -1048,7 +888,7 @@ class ProjectCard extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text('Сейчас: ${s.name.toLowerCase()}', style: ts(15, w: 600)),
+                    Text(t('Сейчас: ${s.name.toLowerCase()}', 'Азыр: ${s.name.toLowerCase()}'), style: ts(15, w: 600)),
                     const SizedBox(height: 2),
                     Text(app.statusLine, style: ts(13, color: C.muted)),
                   ],
@@ -1063,7 +903,7 @@ class ProjectCard extends StatelessWidget {
                 onTap: () => onOpenStage(app.currentStage),
                 child: Center(
                   widthFactor: 1,
-                  child: Text('Открыть этап', style: ts(15, w: 600, color: C.white)),
+                  child: Text(t('Открыть этап', 'Этапты ачуу'), style: ts(15, w: 600, color: C.onInk)),
                 ),
               ),
             ],
@@ -1080,12 +920,12 @@ class StartProjectCard extends StatelessWidget {
   final ValueChanged<String> onPick;
 
   static const List<(String, String)> _types = [
-    ('house', 'Дом'),
-    ('apart', 'Ремонт квартиры'),
-    ('fence', 'Забор'),
-    ('banya', 'Баня'),
-    ('garage', 'Гараж'),
-    ('dots', 'Другое'),
+    ('house', 'Дом'), // ru-only
+    ('apart', 'Ремонт квартиры'), // ru-only
+    ('fence', 'Забор'), // ru-only
+    ('banya', 'Баня'), // ru-only
+    ('garage', 'Гараж'), // ru-only
+    ('dots', 'Другое'), // ru-only
   ];
 
   Widget _tile((String, String) t) {
@@ -1112,19 +952,15 @@ class StartProjectCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: C.glass,
-        borderRadius: BorderRadius.circular(projectCardRadius),
-        border: glassBorder,
-        boxShadow: softShadow,
-      ),
+      decoration: smoothDecoration(radius: projectCardRadius, color: C.glass, border: glassBorder, shadows: softShadow),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Начать проект', style: ts(20, w: 700, ls: -0.2)),
+          Text(t('Начать проект', 'Долбоор баштоо'), style: ts(20, w: 700, ls: -0.2)),
           const SizedBox(height: 6),
           Text(
-            'Выберите, что строите или ремонтируете. Мы разобьём работу на этапы и подберём мастеров на каждый.',
+            t('Выберите, что строите или ремонтируете. Мы разобьём работу на этапы и подберём мастеров на каждый.',
+                'Эмне куруп же оңдоп жатканыңызды тандаңыз. Ишти этаптарга бөлүп, ар бирине уста табабыз.'),
             style: ts(14, h: 1.45, color: C.muted),
           ),
           const SizedBox(height: 16),
@@ -1154,17 +990,17 @@ class ExecutorBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return CustomPaint(
-      foregroundPainter: const DashedRRectPainter(radius: 20, color: Color(0x5213284D)),
+      foregroundPainter: DashedRRectPainter(radius: 20, color: C.ink.withValues(alpha: 0.32)),
       child: Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(color: C.white, borderRadius: BorderRadius.circular(20)),
+        decoration: smoothDecoration(radius: 20, color: C.white),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
               width: 44,
               height: 44,
-              decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(12)),
+              decoration: smoothDecoration(radius: 12, color: C.inkTint),
               child: const Center(child: Ic('briefcase', size: 22)),
             ),
             const SizedBox(width: 14),
@@ -1172,10 +1008,11 @@ class ExecutorBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Вы мастер или бригада?', style: ts(16, w: 600, h: 1.3)),
+                  Text(t('Вы мастер или бригада?', 'Сиз устасызбы же бригадасызбы?'), style: ts(16, w: 600, h: 1.3)),
                   const SizedBox(height: 6),
                   Text(
-                    'Заполните анкету, и заказчики увидят вас в каталоге.',
+                    t('Заполните анкету, и заказчики увидят вас в каталоге.',
+                        'Анкетаны толтуруңуз, ошондо буйрутмачылар сизди каталогдон көрөт.'),
                     style: ts(13.5, h: 1.45, color: C.muted),
                   ),
                   const SizedBox(height: 12),
@@ -1188,7 +1025,7 @@ class ExecutorBanner extends StatelessWidget {
                     onTap: onEnable,
                     child: Center(
                       widthFactor: 1,
-                      child: Text('Предложить свои услуги', style: ts(14, w: 600)),
+                      child: Text(t('Предложить свои услуги', 'Кызматыңызды сунуштоо'), style: ts(14, w: 600)),
                     ),
                   ),
                 ],
@@ -1210,11 +1047,7 @@ class WarningBox extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: C.orangeTint,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: C.orangeBorder),
-      ),
+      decoration: smoothDecoration(radius: 12, color: C.orangeTint, border: Border.all(color: C.orangeBorder)),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -1243,7 +1076,7 @@ class ReportButton extends StatelessWidget {
         children: [
           const Ic('flag', size: 16),
           const SizedBox(width: 6),
-          Text('Сообщить об ошибке', style: ts(13.5, w: 600)),
+          Text(t('Сообщить об ошибке', 'Ката тууралуу билдирүү'), style: ts(13.5, w: 600)),
         ],
       ),
     );
@@ -1259,11 +1092,7 @@ class AiTipCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: C.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: C.line),
-      ),
+      decoration: smoothDecoration(radius: 20, color: C.white, border: Border.all(color: C.line)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1272,11 +1101,11 @@ class AiTipCard extends StatelessWidget {
               Container(
                 width: 34,
                 height: 34,
-                decoration: BoxDecoration(color: C.ink, borderRadius: BorderRadius.circular(10)),
-                child: const Center(child: Ic('spark', size: 18, color: C.white, stroke: 2)),
+                decoration: smoothDecoration(radius: 10, color: C.ink),
+                child: Center(child: Ic('spark', size: 18, color: C.onInk, stroke: 2)),
               ),
               const SizedBox(width: 10),
-              Text('Подсказка ИИ', style: ts(16, w: 600)),
+              Text(t('Подсказка ИИ', 'ЖИ кеңеши'), style: ts(16, w: 600)),
             ],
           ),
           const SizedBox(height: 12),
@@ -1288,9 +1117,14 @@ class AiTipCard extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              Expanded(child: Text('Оценки ИИ приблизительные', style: ts(12.5, color: C.muted))),
+              Expanded(
+                  child: Text(t('Оценки ИИ приблизительные', 'ЖИнин баалоолору болжолдуу'),
+                      style: ts(12.5, color: C.muted))),
               ReportButton(
-                onTap: () => showSoon(context, 'Спасибо! Жалобы начнём сохранять, когда подключим сервер'),
+                onTap: () => showSoon(
+                    context,
+                    t('Спасибо! Жалобы начнём сохранять, когда подключим сервер',
+                        'Рахмат! Даттанууларды сервер туташканда сактай баштайбыз')),
               ),
             ],
           ),
@@ -1300,7 +1134,7 @@ class AiTipCard extends StatelessWidget {
   }
 }
 
-ShapeBorder _sheetShape() => const RoundedRectangleBorder(
+ShapeBorder _sheetShape() => const RoundedSuperellipseBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     );
 
@@ -1327,7 +1161,7 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
             children: [
               Row(
                 children: [
-                  ClipRRect(
+                  ClipRSuperellipse(
                     borderRadius: BorderRadius.circular(16),
                     child: SizedBox(width: 72, height: 72, child: PhotoBox(height: 72, icon: m.icon, iconSize: 32)),
                   ),
@@ -1346,13 +1180,13 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
                               width: 8,
                               height: 8,
                               decoration: BoxDecoration(
-                                color: m.online ? C.green : C.line,
+                                color: m.online ? C.greenMark : C.line,
                                 shape: BoxShape.circle,
                               ),
                             ),
                             const SizedBox(width: 6),
                             Text(
-                              m.online ? 'в сети' : 'был сегодня',
+                              m.online ? t('в сети', 'тармакта') : t('был сегодня', 'бүгүн кирген'),
                               style: ts(13, w: 600, color: m.online ? C.greenText : C.muted),
                             ),
                           ],
@@ -1365,7 +1199,7 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
               const SizedBox(height: 16),
               RatingLine(rating: m.rating, reviews: m.reviews, size: 14),
               const SizedBox(height: 8),
-              PlaceLine('${m.district}, Бишкек', size: 14),
+              PlaceLine(t('${m.district}, Бишкек', '${m.district}, Бишкек'), size: 14),
               const SizedBox(height: 10),
               Text(m.price, style: ts(18, w: 700)),
               const SizedBox(height: 20),
@@ -1373,14 +1207,14 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
                 color: C.ink,
                 radius: 16,
                 minHeight: 54,
-                onTap: () => soon('Чат появится на следующем этапе'),
+                onTap: () => soon(t('Чат появится на следующем этапе', 'Чат кийинки этапта чыгат')),
                 child: Center(
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      const Ic('chat', size: 20, color: C.white),
+                      Ic('chat', size: 20, color: C.onInk),
                       const SizedBox(width: 8),
-                      Text('Написать в чате', style: ts(16, w: 600, color: C.white)),
+                      Text(t('Написать в чате', 'Чатка жазуу'), style: ts(16, w: 600, color: C.onInk)),
                     ],
                   ),
                 ),
@@ -1394,7 +1228,8 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
                       radius: 16,
                       minHeight: 50,
                       border: Border.all(color: C.line, width: 1.5),
-                      onTap: () => soon('Связь через WhatsApp подключим вместе с чатом'),
+                      onTap: () => soon(t('Связь через WhatsApp подключим вместе с чатом',
+                          'WhatsApp аркылуу байланыш чат менен кошо кошулат')),
                       child: Center(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1414,7 +1249,8 @@ Future<void> showMasterSheet(BuildContext context, Master m) {
                       radius: 16,
                       minHeight: 50,
                       border: Border.all(color: C.line, width: 1.5),
-                      onTap: () => soon('Связь через Telegram подключим вместе с чатом'),
+                      onTap: () => soon(t('Связь через Telegram подключим вместе с чатом',
+                          'Telegram аркылуу байланыш чат менен кошо кошулат')),
                       child: Center(
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
@@ -1447,9 +1283,12 @@ Future<void> showAiSheet(BuildContext context, {String query = '', String mode =
     shape: _sheetShape(),
     builder: (ctx) {
       final what = switch (mode) {
-        'photo' => 'Вы сфотографируете место работы, а ИИ составит черновик заказа и подберёт категорию.',
-        'voice' => 'Вы расскажете голосом, что нужно, а ИИ составит черновик заказа и подберёт категорию.',
-        _ => 'Вы опишете задачу своими словами, а ИИ составит черновик заказа и подберёт категорию.',
+        'photo' => t('Вы сфотографируете место работы, а ИИ составит черновик заказа и подберёт категорию.',
+            'Сиз иш ордун сүрөткө тартасыз, ал эми ЖИ буйрутманын алгачкы нускасын түзүп, категория тандайт.'),
+        'voice' => t('Вы расскажете голосом, что нужно, а ИИ составит черновик заказа и подберёт категорию.',
+            'Сиз эмне керек экенин үн менен айтасыз, ал эми ЖИ буйрутманын алгачкы нускасын түзүп, категория тандайт.'),
+        _ => t('Вы опишете задачу своими словами, а ИИ составит черновик заказа и подберёт категорию.',
+            'Сиз тапшырманы өз сөзүңүз менен жазасыз, ал эми ЖИ буйрутманын алгачкы нускасын түзүп, категория тандайт.'),
       };
       return SafeArea(
         top: false,
@@ -1458,30 +1297,34 @@ Future<void> showAiSheet(BuildContext context, {String query = '', String mode =
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('ИИ-помощник появится скоро', style: ts(22, w: 600, display: true)),
+              Text(t('ИИ-помощник появится скоро', 'ЖИ-жардамчы жакында чыгат'), style: ts(22, w: 600, display: true)),
               const SizedBox(height: 12),
               Text(what, style: ts(16, h: 1.45)),
               if (query.isNotEmpty) ...[
                 const SizedBox(height: 12),
-                Text('Ваш текст: «$query»', style: ts(14, h: 1.4, color: C.muted)),
+                Text(t('Ваш текст: «$query»', 'Сиздин текст: «$query»'), style: ts(14, h: 1.4, color: C.muted)),
               ],
               const SizedBox(height: 12),
               Text(
-                'Текст вы проверите и поправите сами. Цену назовёт мастер, ИИ её не придумывает.',
+                t('Текст вы проверите и поправите сами. Цену назовёт мастер, ИИ её не придумывает.',
+                    'Текстти өзүңүз текшерип, оңдойсуз. Бааны уста айтат, ЖИ аны ойлоп чыгарбайт.'),
                 style: ts(14, h: 1.45, color: C.muted),
               ),
               const SizedBox(height: 12),
-              Text('А пока опишите задачу сами: это займёт минуту.', style: ts(14, h: 1.45, color: C.muted)),
+              Text(
+                  t('А пока опишите задачу сами: это займёт минуту.',
+                      'Азырынча тапшырманы өзүңүз жазыңыз: бир мүнөт гана кетет.'),
+                  style: ts(14, h: 1.45, color: C.muted)),
               const SizedBox(height: 20),
               PrimaryButton(
-                label: 'Создать заказ',
+                label: t('Создать заказ', 'Буйрутма түзүү'),
                 onTap: () {
                   Navigator.of(ctx).pop();
                   openOrderForm(context, text: query);
                 },
               ),
               const SizedBox(height: 8),
-              SecondaryButton(label: 'Закрыть', onTap: () => Navigator.of(ctx).pop()),
+              SecondaryButton(label: t('Закрыть', 'Жабуу'), onTap: () => Navigator.of(ctx).pop()),
             ],
           ),
         ),
@@ -1492,18 +1335,23 @@ Future<void> showAiSheet(BuildContext context, {String query = '', String mode =
 
 /// Главная кнопка: тёмно-синяя, во всю ширину. Пока [busy], показывает крутилку и не нажимается.
 class PrimaryButton extends StatelessWidget {
-  const PrimaryButton({super.key, required this.label, required this.onTap, this.busy = false, this.color = C.ink});
+  const PrimaryButton({super.key, required this.label, required this.onTap, this.busy = false, this.color});
 
   final String label;
   final VoidCallback? onTap;
   final bool busy;
-  final Color color;
+
+  /// Цвет заливки. По умолчанию — фирменный синий.
+  final Color? color;
 
   @override
   Widget build(BuildContext context) {
     final enabled = onTap != null && !busy;
+    // Текст на заливке всегда белый: фирменный синий, зелёный, оранжевый.
+    const fg = C.pure;
+    final fill = color ?? C.brand;
     return Tap(
-      color: enabled || busy ? color : C.ink38,
+      color: enabled || busy ? fill : fill.withValues(alpha: 0.4),
       radius: 16,
       minHeight: 54,
       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -1512,8 +1360,8 @@ class PrimaryButton extends StatelessWidget {
       child: Center(
         widthFactor: 1,
         child: busy
-            ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: C.white))
-            : Text(label, style: ts(16, w: 600, color: C.white)),
+            ? SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: fg))
+            : Text(label, style: ts(16, w: 600, color: fg)),
       ),
     );
   }
@@ -1521,11 +1369,11 @@ class PrimaryButton extends StatelessWidget {
 
 /// Вторичная кнопка: белая с рамкой.
 class SecondaryButton extends StatelessWidget {
-  const SecondaryButton({super.key, required this.label, required this.onTap, this.color = C.ink, this.icon});
+  const SecondaryButton({super.key, required this.label, required this.onTap, this.color, this.icon});
 
   final String label;
   final VoidCallback? onTap;
-  final Color color;
+  final Color? color;
   final String? icon;
 
   @override
@@ -1544,10 +1392,10 @@ class SecondaryButton extends StatelessWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            if (i != null) ...[Ic(i, size: 18, color: color), const SizedBox(width: 8)],
+            if (i != null) ...[Ic(i, size: 18, color: color ?? C.ink), const SizedBox(width: 8)],
             // Длинная подпись на узком экране чуть уменьшается, а не вылезает за край.
             Flexible(
-              child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: ts(15, w: 600, color: color))),
+              child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: ts(15, w: 600, color: color ?? C.ink))),
             ),
           ],
         ),
@@ -1558,8 +1406,7 @@ class SecondaryButton extends StatelessWidget {
 
 /// Оформление полей ввода в едином стиле.
 InputDecoration inputDecoration({String? hint, String? label, Widget? prefix, String? error, String? counter}) {
-  OutlineInputBorder b(Color c, [double w = 1]) =>
-      OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: c, width: w));
+  InputBorder b(Color c, [double w = 1]) => SmoothInputBorder(borderSide: BorderSide(color: c, width: w));
   return InputDecoration(
     hintText: hint,
     labelText: label,
@@ -1575,8 +1422,8 @@ InputDecoration inputDecoration({String? hint, String? label, Widget? prefix, St
     border: b(C.line),
     enabledBorder: b(C.line),
     focusedBorder: b(C.ink, 1.6),
-    errorBorder: b(const Color(0xFFD64545)),
-    focusedErrorBorder: b(const Color(0xFFD64545), 1.6),
+    errorBorder: b(C.red),
+    focusedErrorBorder: b(C.red, 1.6),
   );
 }
 
@@ -1593,9 +1440,9 @@ class ErrorText extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(padding: EdgeInsets.only(top: 1), child: Ic('alert', size: 18, color: Color(0xFFC03A3A))),
+          Padding(padding: EdgeInsets.only(top: 1), child: Ic('alert', size: 18, color: C.red)),
           const SizedBox(width: 8),
-          Expanded(child: Text(text, style: ts(14, color: const Color(0xFFC03A3A), h: 1.35))),
+          Expanded(child: Text(text, style: ts(14, color: C.red, h: 1.35))),
         ],
       ),
     );
@@ -1613,7 +1460,7 @@ class PaperPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = title;
+    final heading = title;
     final b = bottom;
     return Scaffold(
       backgroundColor: C.paper,
@@ -1630,14 +1477,15 @@ class PaperPage extends StatelessWidget {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Назад',
+                        tooltip: t('Назад', 'Артка'),
                         icon: const Ic('chevLeft', size: 26),
                         onPressed: () => Navigator.of(context).maybePop(),
                       ),
                       Expanded(
-                        child: t == null
+                        child: heading == null
                             ? const SizedBox()
-                            : Text(t, style: ts(22, w: 700, ls: -0.3), maxLines: 2, overflow: TextOverflow.ellipsis),
+                            : Text(heading,
+                                style: ts(22, w: 700, ls: -0.3), maxLines: 2, overflow: TextOverflow.ellipsis),
                       ),
                       if (trailing case final w?) w,
                     ],
@@ -1646,7 +1494,7 @@ class PaperPage extends StatelessWidget {
                 Expanded(child: child),
                 if (b != null)
                   Container(
-                    decoration: const BoxDecoration(color: C.white, border: Border(top: BorderSide(color: C.line))),
+                    decoration: BoxDecoration(color: C.white, border: Border(top: BorderSide(color: C.line))),
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                     child: SafeArea(top: false, child: b),
                   ),
@@ -1684,7 +1532,7 @@ class FormBlock extends StatelessWidget {
   }
 }
 
-/// Выбор-«таблетка»: категория, район. Выбранная тёмная с галочкой.
+/// Выбор-«таблетка»: категория, вариант. Выбранная тёмная с галочкой.
 class PickChip extends StatelessWidget {
   const PickChip({super.key, required this.label, required this.selected, required this.onTap, this.icon});
 
@@ -1695,13 +1543,13 @@ class PickChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = selected ? C.white : C.ink;
+    final fg = selected ? C.pure : C.ink;
     return Semantics(
       selected: selected,
       child: Tap(
-        color: selected ? C.ink : C.white,
+        color: selected ? C.brand : C.white,
         radius: 999,
-        border: Border.all(color: selected ? C.ink : C.line),
+        border: Border.all(color: selected ? C.brand : C.line),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         minHeight: 44,
         onTap: onTap,
@@ -1715,6 +1563,42 @@ class PickChip extends StatelessWidget {
             if (selected || icon != null) const SizedBox(width: 6),
             Flexible(child: Text(label, style: ts(14, w: 500, color: fg))),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Кнопка-вариант в ряду «выберите одно»: выбранная залита тёмным.
+class ChoicePill extends StatelessWidget {
+  const ChoicePill({super.key, required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      selected: selected,
+      button: true,
+      child: Tap(
+        color: selected ? C.brand : C.white,
+        radius: 999,
+        border: Border.all(color: selected ? C.brand : C.line),
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        onTap: onTap,
+        semanticLabel: label,
+        child: SizedBox(
+          height: 44,
+          child: Center(
+            child: Text(
+              label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: ts(13.5, w: 600, color: selected ? C.pure : C.ink),
+            ),
+          ),
         ),
       ),
     );

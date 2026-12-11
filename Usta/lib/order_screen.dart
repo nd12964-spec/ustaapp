@@ -5,13 +5,18 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'catalog_screen.dart';
+import 'geo.dart';
 import 'icons.dart';
+import 'l10n.dart';
+import 'kg_map.dart';
 import 'models.dart';
 import 'order_form.dart';
 import 'order_logic.dart';
+import 'mascot.dart';
 import 'photos.dart';
 import 'response_logic.dart';
 import 'response_screens.dart';
+import 'review_screens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -27,17 +32,13 @@ class UrgentTag extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: C.orangeTint,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: C.orangeBorder),
-      ),
+      decoration: smoothDecoration(radius: 999, color: C.orangeTint, border: Border.all(color: C.orangeBorder)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Ic('zap', size: 13, color: Color(0xFFB54708)),
+          Ic('zap', size: 13, color: C.amber),
           const SizedBox(width: 4),
-          Text('Срочно', style: ts(12, w: 600, color: const Color(0xFFB54708))),
+          Text(t('Срочно', 'Шашылыш'), style: ts(12, w: 600, color: C.amber)),
         ],
       ),
     );
@@ -52,14 +53,14 @@ class _StatusTag extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, bg, fg) = switch (o.status) {
-      OrderStatus.open => ('Ждёт откликов', C.greenTint, C.greenText),
-      OrderStatus.assigned => ('Мастер выбран', C.orangeTint, const Color(0xFFB54708)),
-      OrderStatus.closed => ('Выполнен', C.inkTint, C.ink),
-      OrderStatus.cancelled => ('Отменён', C.inkTint, C.muted),
+      OrderStatus.open => (t('Ждёт откликов', 'Сунуш күтүүдө'), C.greenTint, C.greenText),
+      OrderStatus.assigned => (t('Мастер выбран', 'Уста тандалды'), C.orangeTint, C.amber),
+      OrderStatus.closed => (t('Выполнен', 'Аткарылды'), C.inkTint, C.ink),
+      OrderStatus.cancelled => (t('Отменён', 'Жокко чыгарылды'), C.inkTint, C.muted),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(999)),
+      decoration: smoothDecoration(radius: 999, color: bg),
       child: Text(label, style: ts(12, w: 600, color: fg)),
     );
   }
@@ -85,8 +86,8 @@ class MyOrdersSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SectionHeader(
-              'Мои заказы',
-              action: list.length > _shown ? 'Все' : null,
+              t('Мои заказы', 'Менин буйрутмаларым'),
+              action: list.length > _shown ? t('Все', 'Баары') : null,
               onAction: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const MyOrdersScreen()),
               ),
@@ -101,11 +102,12 @@ class MyOrdersSection extends StatelessWidget {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 12),
                       child: Text(
-                        'Опишите задачу, и мастера рядом предложат цену. Это бесплатно.',
+                        t('Опишите задачу, и мастера рядом предложат цену. Это бесплатно.',
+                            'Тапшырманы жазыңыз, жакын жердеги усталар баа сунушташат. Бул акысыз.'),
                         style: ts(14.5, h: 1.45, color: C.muted),
                       ),
                     ),
-                  PrimaryButton(label: 'Создать заказ', onTap: () => openOrderForm(context)),
+                  PrimaryButton(label: t('Создать заказ', 'Буйрутма түзүү'), onTap: () => openOrderForm(context)),
                   for (final o in sorted.take(_shown)) ...[
                     const SizedBox(height: 10),
                     OrderCard(o: o),
@@ -133,7 +135,7 @@ class OrderCard extends StatelessWidget {
       builder: (context, snap) {
         final data = snap.data;
         final c = data?.category(o.categoryId);
-        final district = data?.district(o.districtId)?.nameRu ?? '';
+        final district = data?.district(o.districtId)?.name ?? '';
         return Opacity(
           opacity: o.isActive ? 1 : 0.65,
           child: Tap(
@@ -153,7 +155,7 @@ class OrderCard extends StatelessWidget {
                     const SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        c?.nameRu ?? '',
+                        c?.name ?? '',
                         style: ts(13, w: 600, color: C.muted),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
@@ -198,7 +200,7 @@ class MyOrdersScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PaperPage(
-      title: 'Мои заказы',
+      title: t('Мои заказы', 'Менин буйрутмаларым'),
       child: ValueListenableBuilder<List<Order>?>(
         valueListenable: myOrders,
         builder: (context, orders, _) {
@@ -213,7 +215,8 @@ class MyOrdersScreen extends StatelessWidget {
                 if (sorted.isEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 24),
-                    child: Text('Заказов пока нет', style: ts(16, color: C.muted), textAlign: TextAlign.center),
+                    child: Text(t('Заказов пока нет', 'Азырынча буйрутма жок'),
+                        style: ts(16, color: C.muted), textAlign: TextAlign.center),
                   ),
                 for (final o in sorted) ...[OrderCard(o: o), const SizedBox(height: 10)],
               ],
@@ -243,17 +246,32 @@ class _OrderScreenState extends State<OrderScreen> {
   /// Плашка «Заказ опубликован» видна, пока заказ не начали менять.
   late bool _fresh = widget.justPublished;
 
+  @override
+  void initState() {
+    super.initState();
+    if (widget.justPublished) {
+      WidgetsBinding.instance
+          .addPostFrameCallback((_) => mascot.react(MascotClip.happy, key: 'published-${widget.orderId}'));
+    }
+  }
+
   Future<void> _close(BuildContext context, Order o) async {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text('Работа выполнена?', style: ts(20, w: 700)),
-        content: Text('Заказ закроется. Это нужно, чтобы позже вы могли оставить отзыв о мастере.',
+        title: Text(t('Работа выполнена?', 'Иш аткарылдыбы?'), style: ts(20, w: 700)),
+        content: Text(
+            t('Заказ закроется, и вы сможете сразу оценить мастера. Отзыв поможет другим заказчикам.',
+                'Буйрутма жабылат, жана устага дароо баа бере аласыз. Пикириңиз башка буйрутмачыларга жардам берет.'),
             style: ts(15, h: 1.4)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Ещё нет', style: ts(15, w: 600))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Да, закрыть', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t('Ещё нет', 'Азырынча жок'), style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: Text(t('Да, закрыть', 'Ооба, жабуу'), style: ts(15, w: 600))),
         ],
       ),
     );
@@ -261,7 +279,7 @@ class _OrderScreenState extends State<OrderScreen> {
     try {
       await orderRepo.close(o.id);
       await refreshMyOrders();
-      if (context.mounted) showSoon(context, 'Заказ закрыт. Спасибо!');
+      if (context.mounted) showSoon(context, t('Заказ закрыт. Спасибо!', 'Буйрутма жабылды. Рахмат!'));
     } on BackendFailure catch (e) {
       await refreshMyOrders();
       if (context.mounted) showSoon(context, e.message);
@@ -273,18 +291,22 @@ class _OrderScreenState extends State<OrderScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text('Отменить заказ?', style: ts(20, w: 700)),
+        title: Text(t('Отменить заказ?', 'Буйрутманы жокко чыгарасызбы?'), style: ts(20, w: 700)),
         content: Text(
           o.isOpen
-              ? 'Мастера перестанут его видеть. Вернуть заказ нельзя, но можно создать новый.'
-              : 'Например, если не договорились с мастером. Вернуть заказ нельзя, но можно создать новый.',
+              ? t('Мастера перестанут его видеть. Вернуть заказ нельзя, но можно создать новый.',
+                  'Усталар аны көрбөй калат. Буйрутманы кайтаруу мүмкүн эмес, бирок жаңысын түзсөңүз болот.')
+              : t('Например, если не договорились с мастером. Вернуть заказ нельзя, но можно создать новый.',
+                  'Мисалы, уста менен келише албасаңыз. Буйрутманы кайтаруу мүмкүн эмес, бирок жаңысын түзсөңүз болот.'),
           style: ts(15, h: 1.4),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Не отменять', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: Text(t('Не отменять', 'Жокко чыгарбоо'), style: ts(15, w: 600))),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Отменить заказ', style: ts(15, w: 600, color: const Color(0xFFC03A3A))),
+            child: Text(t('Отменить заказ', 'Буйрутманы жокко чыгаруу'), style: ts(15, w: 600, color: C.red)),
           ),
         ],
       ),
@@ -293,7 +315,7 @@ class _OrderScreenState extends State<OrderScreen> {
     try {
       await orderRepo.cancel(o.id);
       await refreshMyOrders();
-      if (context.mounted) showSoon(context, 'Заказ отменён');
+      if (context.mounted) showSoon(context, t('Заказ отменён', 'Буйрутма жокко чыгарылды'));
     } on BackendFailure catch (e) {
       await refreshMyOrders();
       if (context.mounted) showSoon(context, e.message);
@@ -308,52 +330,53 @@ class _OrderScreenState extends State<OrderScreen> {
         final o = orders?.where((o) => o.id == widget.orderId).firstOrNull;
         if (o == null) {
           return PaperPage(
-            title: 'Заказ',
-            child: Center(child: Text('Заказ не найден', style: ts(16, color: C.muted))),
+            title: t('Заказ', 'Буйрутма'),
+            child: Center(child: Text(t('Заказ не найден', 'Буйрутма табылган жок'), style: ts(16, color: C.muted))),
           );
         }
         return PaperPage(
-          title: 'Заказ',
+          title: t('Заказ', 'Буйрутма'),
           bottom: o.status == OrderStatus.assigned
               ? Row(
                   children: [
                     Expanded(
                       child: SecondaryButton(
-                        label: 'Отменить',
-                        color: const Color(0xFFC03A3A),
+                        label: t('Отменить', 'Жокко чыгаруу'),
+                        color: C.red,
                         onTap: () => _cancel(context, o),
                       ),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
                       flex: 2,
-                      child: PrimaryButton(label: 'Работа выполнена', onTap: () => _close(context, o)),
+                      child:
+                          PrimaryButton(label: t('Работа выполнена', 'Иш аткарылды'), onTap: () => _close(context, o)),
                     ),
                   ],
                 )
               : o.isOpen
-              ? Row(
-                  children: [
-                    Expanded(
-                      child: SecondaryButton(
-                        label: 'Изменить',
-                        onTap: () {
-                          setState(() => _fresh = false);
-                          openOrderForm(context, edit: o);
-                        },
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SecondaryButton(
-                        label: 'Отменить',
-                        color: const Color(0xFFC03A3A),
-                        onTap: () => _cancel(context, o),
-                      ),
-                    ),
-                  ],
-                )
-              : null,
+                  ? Row(
+                      children: [
+                        Expanded(
+                          child: SecondaryButton(
+                            label: t('Изменить', 'Өзгөртүү'),
+                            onTap: () {
+                              setState(() => _fresh = false);
+                              openOrderForm(context, edit: o);
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: SecondaryButton(
+                            label: t('Отменить', 'Жокко чыгаруу'),
+                            color: C.red,
+                            onTap: () => _cancel(context, o),
+                          ),
+                        ),
+                      ],
+                    )
+                  : null,
           child: FutureBuilder<CatalogData>(
             future: cachedCatalog(),
             builder: (context, snap) => _body(context, o, snap.data),
@@ -364,9 +387,8 @@ class _OrderScreenState extends State<OrderScreen> {
   }
 
   Widget _body(BuildContext context, Order o, CatalogData? data) {
-    final target = o.targetExecutorId == null
-        ? null
-        : data?.executors.where((e) => e.id == o.targetExecutorId).firstOrNull;
+    final target =
+        o.targetExecutorId == null ? null : data?.executors.where((e) => e.id == o.targetExecutorId).firstOrNull;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 4, 20, 32),
       children: [
@@ -374,15 +396,16 @@ class _OrderScreenState extends State<OrderScreen> {
           Container(
             margin: const EdgeInsets.only(bottom: 18),
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(color: C.greenTint, borderRadius: BorderRadius.circular(16)),
+            decoration: smoothDecoration(radius: 16, color: C.greenTint),
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Ic('check', size: 20, color: C.greenText, stroke: 2.4),
+                Ic('check', size: 20, color: C.greenText, stroke: 2.4),
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Заказ опубликован. Он есть на главной в «Мои заказы».',
+                    t('Заказ опубликован. Он есть на главной в «Мои заказы».',
+                        'Буйрутма жарыяланды. Ал башкы беттеги «Менин буйрутмаларым» бөлүмүндө.'),
                     style: ts(14.5, h: 1.45, color: C.greenText),
                   ),
                 ),
@@ -402,10 +425,10 @@ class _OrderScreenState extends State<OrderScreen> {
         if (o.isDirect)
           _Info(
             icon: 'send',
-            label: 'Кому',
+            label: t('Кому', 'Кимге'),
             value: target != null
-                ? 'Только мастеру ${target.displayName}'
-                : 'Мастеру, который сейчас не принимает заказы',
+                ? t('Только мастеру ${target.displayName}', 'Уста ${target.displayName} үчүн гана')
+                : t('Мастеру, который сейчас не принимает заказы', 'Азыр буйрутма кабыл албаган устага'),
           ),
         const SizedBox(height: 22),
         _Responses(order: o),
@@ -432,11 +455,11 @@ class OrderDetails extends StatelessWidget {
             Container(
               width: 40,
               height: 40,
-              decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(12)),
+              decoration: smoothDecoration(radius: 12, color: C.inkTint),
               child: Center(child: Ic(c?.icon ?? 'tool', size: 22)),
             ),
             const SizedBox(width: 12),
-            Expanded(child: Text(c?.nameRu ?? '', style: ts(20, w: 700, ls: -0.3))),
+            Expanded(child: Text(c?.name ?? '', style: ts(20, w: 700, ls: -0.3))),
             if (o.isUrgent && o.isOpen) const UrgentTag(),
           ],
         ),
@@ -455,10 +478,11 @@ class OrderDetails extends StatelessWidget {
               for (var i = 0; i < o.photos.length; i++)
                 Semantics(
                   button: true,
-                  label: 'Фото ${i + 1} из ${o.photos.length}, открыть',
+                  label: t(
+                      'Фото ${i + 1} из ${o.photos.length}, открыть', '${o.photos.length} ичинен ${i + 1}-сүрөт, ачуу'),
                   child: GestureDetector(
                     onTap: () => openPhotos(context, o.photos, i),
-                    child: ClipRRect(
+                    child: ClipRSuperellipse(
                       borderRadius: BorderRadius.circular(12),
                       child: WorkPhotoThumb(photo: o.photos[i], icon: 'camera'),
                     ),
@@ -470,9 +494,15 @@ class OrderDetails extends StatelessWidget {
         const SizedBox(height: 18),
         const DashedDivider(),
         const SizedBox(height: 10),
-        _Info(icon: 'pin', label: 'Район', value: data?.district(o.districtId)?.nameRu ?? ''),
-        _Info(icon: 'star', label: 'Бюджет', value: formatBudget(o.budget)),
-        _Info(icon: 'clock', label: 'Создан', value: formatWhen(o.createdAt, DateTime.now())),
+        _Info(
+          icon: 'pin',
+          label: t('Где', 'Кайда'),
+          value: placeById(o.districtId) == null ? '' : placeFullName(placeById(o.districtId)!),
+        ),
+        _Info(icon: 'star', label: t('Бюджет', 'Бюджет'), value: formatBudget(o.budget)),
+        _Info(icon: 'clock', label: t('Создан', 'Түзүлгөн'), value: formatWhen(o.createdAt, DateTime.now())),
+        // Точку сервер отдаёт только автору и выбранному мастеру; остальным блока просто нет.
+        OrderPointBlock(orderId: o.id, key: ValueKey('point-${o.id}-${o.status.name}')),
       ],
     );
   }
@@ -528,15 +558,19 @@ class _ResponsesState extends State<_Responses> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text('Выбрать исполнителем?', style: ts(20, w: 700)),
+        title: Text(t('Выбрать исполнителем?', 'Аткаруучу кылып тандайсызбы?'), style: ts(20, w: 700)),
         content: Text(
-          '${e.displayName} станет исполнителем. Приём откликов закроется. Вы увидите номер мастера, '
-          'а он — ваш. Остальные мастера узнают, что выбран другой.',
+          t('${e.displayName} станет исполнителем. Приём откликов закроется. Вы увидите номер мастера, ',
+                  '${e.displayName} аткаруучу болот. Сунуш кабыл алуу жабылат. Сиз устанын номерин көрөсүз, ') +
+              t('а он — ваш. Остальные мастера узнают, что выбран другой.',
+                  'ал да сиздикин көрөт. Калган усталар башка уста тандалганын билишет.'),
           style: ts(15, h: 1.4),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Подумать', style: ts(15, w: 600))),
-          TextButton(onPressed: () => Navigator.pop(ctx, true), child: Text('Выбрать', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false), child: Text(t('Подумать', 'Ойлонуу'), style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true), child: Text(t('Выбрать', 'Тандоо'), style: ts(15, w: 600))),
         ],
       ),
     );
@@ -545,6 +579,7 @@ class _ResponsesState extends State<_Responses> {
     try {
       await orderRepo.select(widget.order.id, e.id);
       HapticFeedback.mediumImpact();
+      mascot.react(MascotClip.happy);
       await refreshMyOrders();
     } on BackendFailure catch (err) {
       if (mounted) showSoon(context, err.message);
@@ -558,17 +593,20 @@ class _ResponsesState extends State<_Responses> {
   Widget build(BuildContext context) {
     final o = widget.order;
     if (o.status == OrderStatus.cancelled) {
-      return Text('Заказ отменён, мастера его больше не видят.', style: ts(14, h: 1.45, color: C.muted));
+      return Text(
+          t('Заказ отменён, мастера его больше не видят.', 'Буйрутма жокко чыгарылды, усталар аны мындан ары көрбөйт.'),
+          style: ts(14, h: 1.45, color: C.muted));
     }
     return FutureBuilder<(List<(OrderResponse, Executor)>, CatalogData)>(
       future: _future,
       builder: (context, snap) {
         if (snap.hasError) {
-          return SecondaryButton(label: 'Отклики не загрузились. Повторить', onTap: _reload);
+          return SecondaryButton(
+              label: t('Отклики не загрузились. Повторить', 'Сунуштар жүктөлгөн жок. Кайталоо'), onTap: _reload);
         }
         final loaded = snap.data;
         if (loaded == null) {
-          return const SizedBox(height: 80, child: Center(child: CircularProgressIndicator(color: C.ink)));
+          return SizedBox(height: 80, child: Center(child: CircularProgressIndicator(color: C.ink)));
         }
         final (list, data) = loaded;
         if (o.isOpen) return _open(list, data);
@@ -584,16 +622,21 @@ class _ResponsesState extends State<_Responses> {
       children: [
         Semantics(
           header: true,
-          child: Text(list.isEmpty ? 'Отклики' : 'Отклики · ${list.length}', style: ts(18, w: 600)),
+          child: Text(
+              list.isEmpty ? t('Отклики', 'Сунуштар') : t('Отклики · ${list.length}', 'Сунуштар · ${list.length}'),
+              style: ts(18, w: 600)),
         ),
         const SizedBox(height: 8),
         if (list.isEmpty)
           Text(
-            'Откликов пока нет. Заказ видят мастера вашей категории: как только кто-то предложит цену, отклик появится здесь.',
+            t('Откликов пока нет. Заказ видят мастера вашей категории: как только кто-то предложит цену, отклик появится здесь.',
+                'Азырынча сунуш жок. Буйрутманы сиздин категориядагы усталар көрөт: кимдир бирөө баа сунуштаганда, сунуш ушул жерде чыгат.'),
             style: ts(14, h: 1.45, color: C.muted),
           )
         else
-          Text('Сравните цены и рейтинг. Нажмите на мастера, чтобы посмотреть его анкету и фото работ.',
+          Text(
+              t('Сравните цены и рейтинг. Нажмите на мастера, чтобы посмотреть его анкету и фото работ.',
+                  'Бааларды жана рейтингди салыштырыңыз. Устанын анкетасын жана иштеринин сүрөттөрүн көрүү үчүн аны басыңыз.'),
               style: ts(13.5, h: 1.4, color: C.muted)),
         const SizedBox(height: 12),
         for (final (r, e) in list) ...[
@@ -608,7 +651,8 @@ class _ResponsesState extends State<_Responses> {
         ],
         const SizedBox(height: 4),
         Text(
-          'Ваш номер мастера не видят. Он откроется только тому, кого вы выберете исполнителем.',
+          t('Ваш номер мастера не видят. Он откроется только тому, кого вы выберете исполнителем.',
+              'Номериңизди усталар көрбөйт. Ал аткаруучу катары тандаган адамыңызга гана ачылат.'),
           style: ts(13, h: 1.4, color: C.muted),
         ),
       ],
@@ -624,36 +668,37 @@ class _ResponsesState extends State<_Responses> {
           Container(
             margin: const EdgeInsets.only(bottom: 16),
             padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: C.orangeTint,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: C.orangeBorder),
-            ),
+            decoration: smoothDecoration(radius: 16, color: C.orangeTint, border: Border.all(color: C.orangeBorder)),
             child: Text(
-              'Работа выполнена? Нажмите «Работа выполнена» внизу, чтобы закрыть заказ.',
-              style: ts(14.5, h: 1.45, color: const Color(0xFFB54708)),
+              t('Работа выполнена? Нажмите «Работа выполнена» внизу, чтобы закрыть заказ.',
+                  'Иш аткарылдыбы? Буйрутманы жабуу үчүн ылдыйдагы «Иш аткарылды» баскычын басыңыз.'),
+              style: ts(14.5, h: 1.45, color: C.amber),
             ),
           ),
-        Semantics(header: true, child: Text('Исполнитель', style: ts(18, w: 600))),
+        Semantics(header: true, child: Text(t('Исполнитель', 'Аткаруучу'), style: ts(18, w: 600))),
         const SizedBox(height: 10),
         if (chosen != null) ...[
           ExecutorTile(data: data, e: chosen.$2),
           const SizedBox(height: 8),
-          Text('Его цена: ${formatSom(chosen.$1.price)} сом · «${chosen.$1.message}»',
+          Text(
+              t('Его цена: ${formatSom(chosen.$1.price)} сом · «${chosen.$1.message}»',
+                  'Анын баасы: ${formatSom(chosen.$1.price)} сом · «${chosen.$1.message}»'),
               style: ts(14, h: 1.4, color: C.muted)),
           const SizedBox(height: 14),
           ContactCard(
             orderId: o.id,
-            title: 'Номер мастера',
-            whatsappText: 'Здравствуйте! Пишу по заказу в Usta: «${orderSnippet(o)}».',
+            title: t('Номер мастера', 'Устанын номери'),
+            whatsappText: t('Здравствуйте! Пишу по заказу в Usta: «${orderSnippet(o)}».',
+                'Саламатсызбы! Usta колдонмосундагы буйрутма боюнча жазып жатам: «${orderSnippet(o)}».'),
           ),
         ] else
-          Text('Мастер удалил аккаунт.', style: ts(14, color: C.muted)),
-        if (closed) ...[
-          const SizedBox(height: 16),
-          Text(
-            'Заказ закрыт. Оставить отзыв о мастере можно будет в следующем обновлении приложения.',
-            style: ts(14, h: 1.45, color: C.muted),
+          Text(t('Мастер удалил аккаунт.', 'Уста аккаунтун өчүрдү.'), style: ts(14, color: C.muted)),
+        if (closed && chosen != null) ...[
+          const SizedBox(height: 22),
+          LeaveReviewBlock(
+            key: ValueKey('review-${o.review?.id}-${o.review?.reply != null}'),
+            order: o,
+            executorName: chosen.$2.displayName,
           ),
         ],
       ],
@@ -683,12 +728,7 @@ class _ResponseCard extends StatelessWidget {
     final rating = e.rating;
     return Container(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: C.glass,
-        borderRadius: BorderRadius.circular(cardRadius),
-        border: glassBorder,
-        boxShadow: softShadow,
-      ),
+      decoration: smoothDecoration(radius: cardRadius, color: C.glass, border: glassBorder, shadows: softShadow),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -696,7 +736,7 @@ class _ResponseCard extends StatelessWidget {
             onTap: () => openExecutor(context, data, e),
             child: Row(
               children: [
-                ClipRRect(
+                ClipRSuperellipse(
                   borderRadius: BorderRadius.circular(14),
                   child: SizedBox(
                     width: 52,
@@ -722,22 +762,23 @@ class _ResponseCard extends StatelessWidget {
                       if (rating != null && e.reviewsCount > 0)
                         RatingLine(rating: rating, reviews: e.reviewsCount)
                       else
-                        Text('Новый мастер, отзывов пока нет', style: ts(13, color: C.muted)),
+                        Text(t('Новый мастер, отзывов пока нет', 'Жаңы уста, азырынча пикир жок'),
+                            style: ts(13, color: C.muted)),
                     ],
                   ),
                 ),
-                const Ic('chevRight', size: 18, color: C.muted),
+                Ic('chevRight', size: 18, color: C.muted),
               ],
             ),
           ),
           const SizedBox(height: 12),
-          Text('${formatSom(r.price)} сом', style: ts(19, w: 700)),
+          Text(t('${formatSom(r.price)} сом', '${formatSom(r.price)} сом'), style: ts(19, w: 700)),
           const SizedBox(height: 4),
           Text(r.message, style: ts(15, h: 1.45)),
           const SizedBox(height: 4),
           Text(formatWhen(r.createdAt, DateTime.now()), style: ts(12.5, color: C.muted)),
           const SizedBox(height: 12),
-          PrimaryButton(label: 'Выбрать исполнителем', busy: busy, onTap: onSelect),
+          PrimaryButton(label: t('Выбрать исполнителем', 'Аткаруучу кылып тандоо'), busy: busy, onTap: onSelect),
         ],
       ),
     );

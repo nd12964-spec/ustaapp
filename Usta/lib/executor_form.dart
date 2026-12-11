@@ -5,11 +5,15 @@ import 'package:flutter/services.dart';
 
 import 'auth_screens.dart';
 import 'backend.dart';
+import 'catalog_logic.dart';
 import 'catalog_screen.dart';
 import 'icons.dart';
+import 'l10n.dart';
+import 'kg_map.dart';
 import 'models.dart';
 import 'photo_logic.dart';
 import 'photos.dart';
+import 'place_picker.dart';
 import 'profile_logic.dart';
 import 'theme.dart';
 import 'widgets.dart';
@@ -21,7 +25,9 @@ import 'widgets.dart';
 Future<void> openExecutorForm(BuildContext context) async {
   final nav = Navigator.of(context);
   final messenger = ScaffoldMessenger.of(context);
-  final ok = await ensureSignedIn(context, reason: 'Чтобы предложить свои услуги, войдите по номеру телефона.');
+  final ok = await ensureSignedIn(context,
+      reason: t('Чтобы предложить свои услуги, войдите по номеру телефона.',
+          'Кызматыңызды сунуштоо үчүн телефон номериңиз менен кириңиз.'));
   if (!ok || !nav.mounted) return;
   await refreshMyExecutor();
   if (!nav.mounted) return;
@@ -30,12 +36,16 @@ Future<void> openExecutorForm(BuildContext context) async {
     messenger
       ..hideCurrentSnackBar()
       ..showSnackBar(
-        SnackBar(content: Text('Анкета сохранена. Заказчики видят вас в каталоге', style: ts(14, color: C.white))),
+        SnackBar(
+            content: Text(
+                t('Анкета сохранена. Заказчики видят вас в каталоге',
+                    'Анкета сакталды. Буйрутмачылар сизди каталогдон көрүшөт'),
+                style: ts(14, color: C.onInk))),
       );
   }
 }
 
-const _units = ['', 'м²', 'м', 'м³', 'точка', 'шт', 'час', 'день'];
+const _units = ['', 'м²', 'м', 'м³', 'точка', 'шт', 'час', 'день']; // ru-only
 
 /// Строка цены в анкете: свои поля ввода.
 class _PriceRow {
@@ -92,7 +102,9 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
   Future<void> _savePhotos() async {
     if (!_photos.hasChanges) return;
     void progress() {
-      if (mounted) setState(() => _progress = 'Отправляем фото, осталось ${_photos.pending}');
+      if (mounted)
+        setState(() => _progress =
+            t('Отправляем фото, осталось ${_photos.pending}', 'Сүрөттөр жөнөтүлүүдө, калды ${_photos.pending}'));
     }
 
     progress();
@@ -103,7 +115,8 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
         onProgress: progress,
       );
     } on BackendFailure catch (e) {
-      throw BackendFailure('Анкета сохранена, но не все фото обновились. ${e.message}');
+      throw BackendFailure(t('Анкета сохранена, но не все фото обновились. ${e.message}',
+          'Анкета сакталды, бирок бардык сүрөттөр жаңырган жок. ${e.message}'));
     } finally {
       catalogRevision.value++;
       if (mounted) setState(() => _progress = null);
@@ -155,7 +168,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
   @override
   Widget build(BuildContext context) {
     return PaperPage(
-      title: _isNew ? 'Предложить свои услуги' : 'Анкета мастера',
+      title: _isNew ? t('Предложить свои услуги', 'Кызматыңызды сунуштаңыз') : t('Анкета мастера', 'Уста анкетасы'),
       bottom: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -168,7 +181,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                   : ErrorText(t),
             ),
           PrimaryButton(
-            label: _isNew ? 'Опубликовать анкету' : 'Сохранить',
+            label: _isNew ? t('Опубликовать анкету', 'Анкетаны жарыялоо') : t('Сохранить', 'Сактоо'),
             busy: _busy || _picking,
             onTap: _save,
           ),
@@ -184,19 +197,21 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text('Не удалось загрузить список специальностей',
+                    Text(t('Не удалось загрузить список специальностей', 'Адистиктердин тизмеси жүктөлгөн жок'),
                         style: ts(16, w: 600), textAlign: TextAlign.center),
                     const SizedBox(height: 12),
-                    SecondaryButton(label: 'Повторить', onTap: () => setState(() {
-                        _data = loadCatalog();
-                      })),
+                    SecondaryButton(
+                        label: t('Повторить', 'Кайталоо'),
+                        onTap: () => setState(() {
+                              _data = loadCatalog();
+                            })),
                   ],
                 ),
               ),
             );
           }
           final data = snap.data;
-          if (data == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+          if (data == null) return Center(child: CircularProgressIndicator(color: C.ink));
           return _form(data);
         },
       ),
@@ -211,12 +226,13 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 20),
             child: Text(
-              'Заполните анкету, и вас увидят заказчики в каталоге. Вы будете получать уведомления о новых заказах по своим специальностям.',
+              t('Заполните анкету, и вас увидят заказчики в каталоге. Вы будете получать уведомления о новых заказах по своим специальностям.',
+                  'Анкетаны толтуруңуз, ошондо буйрутмачылар сизди каталогдон көрүшөт. Адистиктериңиз боюнча жаңы буйрутмалар тууралуу эскертме аласыз.'),
               style: ts(15, color: C.muted, h: 1.4),
             ),
           ),
         FormBlock(
-          title: 'Кто вы',
+          title: t('Кто вы', 'Сиз кимсиз'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -224,8 +240,8 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                 children: [
                   Expanded(
                     child: _Option(
-                      label: 'Мастер',
-                      hint: 'Работаю один',
+                      label: t('Мастер', 'Уста'),
+                      hint: t('Работаю один', 'Жалгыз иштейм'),
                       icon: 'user',
                       selected: _d.kind == ExecutorKind.master,
                       onTap: () => setState(() => _d.kind = ExecutorKind.master),
@@ -234,8 +250,8 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: _Option(
-                      label: 'Бригада',
-                      hint: 'Нас несколько',
+                      label: t('Бригада', 'Бригада'),
+                      hint: t('Нас несколько', 'Бир нечебиз'),
                       icon: 'brickwall',
                       selected: _d.kind == ExecutorKind.brigade,
                       onTap: () => setState(() => _d.kind = ExecutorKind.brigade),
@@ -250,22 +266,23 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                   keyboardType: TextInputType.number,
                   inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(3)],
                   style: ts(17),
-                  decoration: inputDecoration(label: 'Сколько человек в бригаде'),
+                  decoration: inputDecoration(label: t('Сколько человек в бригаде', 'Бригадада канча киши')),
                 ),
               ],
             ],
           ),
         ),
         FormBlock(
-          title: 'Что умеете',
-          subtitle: 'Отметьте все подходящие. Заказы по ним будут приходить вам',
+          title: t('Что умеете', 'Эмне кыла аласыз'),
+          subtitle: t('Отметьте все подходящие. Заказы по ним будут приходить вам',
+              'Туура келгендердин баарын белгилеңиз. Алар боюнча буйрутмалар келет'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               for (final g in data.groups) ...[
                 Padding(
                   padding: const EdgeInsets.only(top: 4, bottom: 8),
-                  child: Text(g.nameRu, style: ts(14, w: 600, color: C.muted)),
+                  child: Text(g.name, style: ts(14, w: 600, color: C.muted)),
                 ),
                 Wrap(
                   spacing: 8,
@@ -273,7 +290,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                   children: [
                     for (final c in data.categories.where((c) => c.groupId == g.id))
                       PickChip(
-                        label: c.nameRu,
+                        label: c.name,
                         icon: c.icon,
                         selected: _d.categoryIds.contains(c.id),
                         onTap: () => setState(() {
@@ -288,26 +305,60 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
           ),
         ),
         FormBlock(
-          title: 'Где работаете',
-          subtitle: 'Районы Бишкека и пригорода',
-          child: Wrap(
-            spacing: 8,
-            runSpacing: 8,
+          title: t('Где работаете', 'Кайда иштейсиз'),
+          subtitle: t('Вся страна, области или отдельные города. Заказы придут только отсюда',
+              'Бүт өлкө, облустар же айрым шаарлар. Буйрутмалар ушул жерлерден гана келет'),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final d in data.districts)
-                PickChip(
-                  label: d.nameRu,
-                  selected: _d.districtIds.contains(d.id),
-                  onTap: () => setState(() {
-                    if (!_d.districtIds.remove(d.id)) _d.districtIds.add(d.id);
-                  }),
+              Tap(
+                color: C.white,
+                border: Border.all(color: _d.area.isEmpty ? C.line : C.brand, width: _d.area.isEmpty ? 1 : 1.5),
+                radius: 16,
+                minHeight: 58,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                semanticLabel: t('Где работаете', 'Кайда иштейсиз'),
+                onTap: () async {
+                  final picked = await pickArea(context, _d.area);
+                  if (picked != null && mounted) setState(() => _d.area = picked);
+                },
+                child: Row(
+                  children: [
+                    Ic('pin', size: 20, color: _d.area.isEmpty ? C.muted : C.brand),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _d.area.isEmpty
+                            ? t('Выбрать области или города', 'Облустарды же шаарларды тандоо')
+                            : _d.area.label(limit: 3),
+                        style: ts(15.5, w: _d.area.isEmpty ? 400 : 600, color: _d.area.isEmpty ? C.muted : C.ink),
+                      ),
+                    ),
+                    Ic('chevRight', size: 20, color: C.muted),
+                  ],
                 ),
+              ),
+              if (!_d.area.isEmpty) ...[
+                const SizedBox(height: 10),
+                KgMap(
+                  key: ValueKey(_d.area.hashCode),
+                  height: 170,
+                  interactive: false,
+                  bounds: boundsOf(_d.area.places),
+                  stateOf: (p) => _d.area.cities.contains(p.id)
+                      ? MarkState.selected
+                      : _d.area.covers(p.id)
+                          ? MarkState.covered
+                          : MarkState.none,
+                ),
+              ],
             ],
           ),
         ),
         FormBlock(
-          title: 'Цены «от»',
-          subtitle: 'По желанию. Заказчику проще написать, когда он видит порядок цен',
+          title: t('Цены «от»', 'Баалар «баштап»'),
+          subtitle: t('По желанию. Заказчику проще написать, когда он видит порядок цен',
+              'Каалооңуз боюнча. Баалардын деңгээлин көргөндө буйрутмачыга жазуу оңой'),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -316,7 +367,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                 Align(
                   alignment: Alignment.centerLeft,
                   child: SecondaryButton(
-                    label: 'Добавить цену',
+                    label: t('Добавить цену', 'Баа кошуу'),
                     icon: 'plus',
                     onTap: () => setState(() => _prices.add(_PriceRow())),
                   ),
@@ -325,17 +376,18 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
           ),
         ),
         FormBlock(
-          title: 'Опыт',
+          title: t('Опыт', 'Тажрыйба'),
           child: TextField(
             controller: _exp,
             keyboardType: TextInputType.number,
             inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(2)],
             style: ts(17),
-            decoration: inputDecoration(label: 'Сколько лет работаете (по желанию)'),
+            decoration: inputDecoration(
+                label: t('Сколько лет работаете (по желанию)', 'Канча жылдан бери иштейсиз (каалооңуз боюнча)')),
           ),
         ),
         FormBlock(
-          title: 'О себе',
+          title: t('О себе', 'Өзүңүз жөнүндө'),
           child: TextField(
             controller: _about,
             minLines: 3,
@@ -343,13 +395,16 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
             maxLength: maxAbout,
             textCapitalization: TextCapitalization.sentences,
             style: ts(16, h: 1.4),
-            decoration: inputDecoration(hint: 'Что делаете лучше всего, свой инструмент, гарантия на работу'),
+            decoration: inputDecoration(
+                hint: t('Что делаете лучше всего, свой инструмент, гарантия на работу',
+                    'Эмнени эң жакшы жасайсыз, өз шайманыңыз, иштин кепилдиги')),
           ),
         ),
         FormBlock(
-          title: 'Фото работ',
-          subtitle: 'До $maxPhotos фото, их увидят все. Первое станет обложкой анкеты. '
-              'Снимайте работу, а не людей и не документы',
+          title: t('Фото работ', 'Иштердин сүрөттөрү'),
+          subtitle: t('До $maxPhotos фото, их увидят все. Первое станет обложкой анкеты. ',
+                  '$maxPhotos сүрөткө чейин, аларды баары көрөт. Биринчиси анкетанын мукабасы болот. ') +
+              t('Снимайте работу, а не людей и не документы', 'Адамдарды же документтерди эмес, ишти тартыңыз'),
           child: PhotoDraftField(
             draft: _photos,
             enabled: !_busy,
@@ -358,16 +413,19 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
         ),
         if (!_isNew)
           FormBlock(
-            title: 'Видимость',
+            title: t('Видимость', 'Көрүнүү'),
             child: SwitchListTile(
               contentPadding: EdgeInsets.zero,
               value: _d.isActive,
-              activeThumbColor: C.white,
-              activeTrackColor: C.green,
+              activeThumbColor: C.pure,
+              activeTrackColor: C.greenMark,
               onChanged: (v) => setState(() => _d.isActive = v),
-              title: Text('Показывать меня в каталоге', style: ts(16, w: 500)),
+              title: Text(t('Показывать меня в каталоге', 'Мени каталогдо көрсөтүү'), style: ts(16, w: 500)),
               subtitle: Text(
-                _d.isActive ? 'Заказчики видят анкету, вам приходят заказы' : 'Анкета скрыта, заказы не приходят',
+                _d.isActive
+                    ? t('Заказчики видят анкету, вам приходят заказы',
+                        'Буйрутмачылар анкетаны көрөт, сизге буйрутмалар келет')
+                    : t('Анкета скрыта, заказы не приходят', 'Анкета жашырылган, буйрутмалар келбейт'),
                 style: ts(13.5, color: C.muted),
               ),
             ),
@@ -382,7 +440,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.fromLTRB(12, 12, 4, 12),
-      decoration: BoxDecoration(color: C.glass, borderRadius: BorderRadius.circular(16), border: glassBorder),
+      decoration: smoothDecoration(radius: 16, color: C.glass, border: glassBorder),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -394,7 +452,8 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                   textCapitalization: TextCapitalization.sentences,
                   inputFormatters: [LengthLimitingTextInputFormatter(80)],
                   style: ts(15),
-                  decoration: inputDecoration(label: 'Работа, например «Укладка плитки»'),
+                  decoration:
+                      inputDecoration(label: t('Работа, например «Укладка плитки»', 'Иш, мисалы «Плитка төшөө»')),
                 ),
                 const SizedBox(height: 8),
                 Row(
@@ -405,7 +464,7 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(8)],
                         style: ts(15),
-                        decoration: inputDecoration(label: 'от, сом'),
+                        decoration: inputDecoration(label: t('от, сом', 'баштап, сом')),
                       ),
                     ),
                     const SizedBox(width: 8),
@@ -413,10 +472,11 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
                       width: 120,
                       child: DropdownButtonFormField<String>(
                         initialValue: _units.contains(p.unit) ? p.unit : '',
-                        decoration: inputDecoration(label: 'за'),
+                        decoration: inputDecoration(label: t('за', 'үчүн')),
                         style: ts(15),
                         items: [
-                          for (final u in _units) DropdownMenuItem(value: u, child: Text(u.isEmpty ? 'работу' : u)),
+                          for (final u in _units)
+                            DropdownMenuItem(value: u, child: Text(u.isEmpty ? t('работу', 'иш') : unitLabel(u))),
                         ],
                         onChanged: (v) => setState(() => p.unit = v ?? ''),
                       ),
@@ -427,8 +487,8 @@ class _ExecutorFormScreenState extends State<ExecutorFormScreen> {
             ),
           ),
           IconButton(
-            tooltip: 'Удалить цену',
-            icon: const Ic('close', size: 18, color: C.muted),
+            tooltip: t('Удалить цену', 'Бааны өчүрүү'),
+            icon: Ic('close', size: 18, color: C.muted),
             onPressed: () => setState(() => _prices.removeAt(i).dispose()),
           ),
         ],
@@ -452,18 +512,18 @@ class _Option extends StatelessWidget {
     return Semantics(
       selected: selected,
       child: Tap(
-        color: selected ? C.ink : C.white,
+        color: selected ? C.brand : C.white,
         radius: 16,
-        border: Border.all(color: selected ? C.ink : C.line, width: 1.5),
+        border: Border.all(color: selected ? C.brand : C.line, width: 1.5),
         padding: const EdgeInsets.all(14),
         onTap: onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Ic(icon, size: 22, color: selected ? C.white : C.ink),
+            Ic(icon, size: 22, color: selected ? C.pure : C.ink),
             const SizedBox(height: 8),
-            Text(label, style: ts(16, w: 600, color: selected ? C.white : C.ink)),
-            Text(hint, style: ts(13, color: selected ? C.white.withValues(alpha: 0.75) : C.muted)),
+            Text(label, style: ts(16, w: 600, color: selected ? C.pure : C.ink)),
+            Text(hint, style: ts(13, color: selected ? C.pure.withValues(alpha: 0.75) : C.muted)),
           ],
         ),
       ),

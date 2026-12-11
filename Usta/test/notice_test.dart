@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:usta/geo.dart';
 import 'package:usta/demo_backend.dart';
 import 'package:usta/models.dart';
 import 'package:usta/order_logic.dart';
@@ -37,13 +38,15 @@ void main() {
     final b = DemoBackend();
     b.orders.delay = Duration.zero;
     await b.auth.verifyCode('+996555123456', '123456');
-    await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, districtIds: {5}));
+    await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, area: const Area(cities: {1})));
     final id = (await b.responses.feed()).first.order.id;
     await b.responses.send(ResponseDraft(orderId: id, price: 1000, message: 'Могу сегодня'));
     await _tick(400);
 
-    final n = (await b.notices.list()).single;
-    expect(n.kind, NoticeKind.selected);
+    final list = await b.notices.list();
+    // Сначала «Вас выбрали», потом выдуманный заказчик закрывает заказ и оставляет отзыв.
+    expect([for (final n in list.reversed) n.kind], [NoticeKind.selected, NoticeKind.newReview]);
+    final n = list.last;
     expect(n.orderId, id);
     expect(n.isAboutMyOrder, isFalse);
 

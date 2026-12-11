@@ -2,13 +2,19 @@
 // Код входа всегда 123456.
 
 import 'backend.dart';
+import 'admin_logic.dart';
+import 'chat_logic.dart';
 import 'demo_data.dart';
+import 'l10n.dart';
+import 'geo.dart';
 import 'listing_logic.dart';
 import 'models.dart';
 import 'order_logic.dart';
 import 'photo_logic.dart';
 import 'profile_logic.dart';
 import 'response_logic.dart';
+import 'review_logic.dart';
+import 'shop_logic.dart';
 
 const _demoCode = '123456';
 
@@ -17,14 +23,18 @@ class DemoBackend {
   DemoBackend() {
     executors = DemoExecutorRepo(auth);
     listings = DemoListingRepo(auth, executors);
-    catalog = DemoCatalogRepo(executors, listings);
-    orders = DemoOrderRepo(auth, executors, notices);
+    catalog = DemoCatalogRepo(executors, listings, moderation);
+    orders = DemoOrderRepo(auth, executors, notices)..mod = moderation;
     responses = DemoResponseRepo(orders);
+    reviews = DemoReviewRepo(orders, moderation);
+    chats = DemoChatRepo(orders, moderation);
+    admin = DemoAdminRepo(this);
     auth.onDeleted = () {
       executors.clear();
       orders.clear();
       listings.clear();
       notices.clear();
+      chats.clear();
     };
   }
 
@@ -35,6 +45,30 @@ class DemoBackend {
   late final DemoListingRepo listings;
   late final DemoResponseRepo responses;
   final DemoNoticeRepo notices = DemoNoticeRepo();
+  late final DemoReviewRepo reviews;
+  late final DemoChatRepo chats;
+  late final DemoAdminRepo admin;
+  late final DemoShopRepo shops = DemoShopRepo(auth);
+
+  /// Решения админа в демо: кто заблокирован, что скрыто, какие категории выключены, жалобы.
+  final DemoModeration moderation = DemoModeration();
+}
+
+class DemoModeration {
+  final Set<String> blocked = {};
+  final Set<int> hiddenOrders = {};
+  final Set<int> hiddenReviews = {};
+  final Set<int> hiddenMessages = {};
+  final Set<int> inactiveCategories = {};
+
+  /// Жалобы: (вид, номер, причина, когда), и итог по каждой цели.
+  final List<(String, int, String, DateTime)> reports = [];
+  final Map<(String, int), String> status = {};
+
+  void report(String kind, int id, String reason) {
+    reports.add((kind, id, reason, DateTime.now()));
+    status[(kind, id)] = 'new';
+  }
 }
 
 class DemoAuth extends AuthService {
@@ -57,21 +91,24 @@ class DemoAuth extends AuthService {
   @override
   Future<void> verifyCode(String phone, String code) async {
     await Future<void>.delayed(const Duration(milliseconds: 400));
-    if (code.trim() != _demoCode) throw const BackendFailure('Неверный код. В демо-режиме код 123456');
-    _account = Account(id: 'me', phone: phone);
+    if (code.trim() != _demoCode)
+      throw BackendFailure(t('Неверный код. В демо-режиме код 123456', 'Код туура эмес. Демо режимде код 123456'));
+    // В демо вы ещё и администратор: так можно посмотреть админку.
+    _account = Account(id: 'me', phone: phone, isAdmin: true);
     notifyListeners();
   }
 
   @override
   Future<void> saveName({required String firstName, required String lastName, bool giveConsent = false}) async {
     final a = _account;
-    if (a == null) throw const BackendFailure('Нужно войти');
+    if (a == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
     _account = Account(
       id: a.id,
       phone: a.phone,
       firstName: firstName.trim(),
       lastName: lastName.trim(),
       hasConsent: a.hasConsent || giveConsent,
+      isAdmin: a.isAdmin,
     );
     notifyListeners();
     catalogRevision.value++;
@@ -97,12 +134,18 @@ class DemoExecutorRepo implements ExecutorRepo {
 
   final DemoAuth _auth;
   Executor? _mine;
+
+  /// Рейтинг моей анкеты: в демо его выставляет DemoOrderRepo, когда заказчик оставляет отзыв.
+  double? rating;
+  int reviewsCount = 0;
   final List<WorkPhoto> _photos = [];
   int _nextPhotoId = 1;
 
   void clear() {
     _mine = null;
     _photos.clear();
+    rating = null;
+    reviewsCount = 0;
   }
 
   /// Анкета с текущим именем из аккаунта, чтобы смена имени сразу была видна в каталоге.
@@ -117,6 +160,8 @@ class DemoExecutorRepo implements ExecutorRepo {
       kind: m.kind,
       brigadeSize: m.brigadeSize,
       categoryIds: m.categoryIds,
+      coversCountry: m.coversCountry,
+      regionIds: m.regionIds,
       districtIds: m.districtIds,
       experienceYears: m.experienceYears,
       about: m.about,
@@ -124,6 +169,8 @@ class DemoExecutorRepo implements ExecutorRepo {
       photoCount: _photos.length,
       photos: List.of(_photos),
       isActive: m.isActive,
+      rating: rating,
+      reviewsCount: reviewsCount,
     );
   }
 
@@ -133,7 +180,7 @@ class DemoExecutorRepo implements ExecutorRepo {
   @override
   Future<Executor> saveMine(ExecutorDraft d) async {
     final a = _auth.account;
-    if (a == null) throw const BackendFailure('Нужно войти');
+    if (a == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
     final errors = validateExecutorDraft(d);
     if (errors.isNotEmpty) throw BackendFailure(errors.first);
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -144,7 +191,9 @@ class DemoExecutorRepo implements ExecutorRepo {
       kind: d.kind,
       brigadeSize: d.kind == ExecutorKind.brigade ? d.brigadeSize : null,
       categoryIds: d.categoryIds.toList()..sort(),
-      districtIds: d.districtIds.toList()..sort(),
+      coversCountry: d.area.normalized().country,
+      regionIds: d.area.normalized().regions.toList()..sort(),
+      districtIds: d.area.normalized().cities.toList()..sort(),
       experienceYears: d.experienceYears,
       about: d.about.trim(),
       prices: [for (final p in d.prices) PriceFrom(p.title.trim(), p.amountSom, p.unit.trim())],
@@ -164,8 +213,9 @@ class DemoExecutorRepo implements ExecutorRepo {
   @override
   Future<WorkPhoto> addPhoto(PreparedPhoto photo, {Future<void>? after}) async {
     await after;
-    if (_mine == null) throw const BackendFailure('Сначала сохраните анкету');
-    if (_photos.length >= maxPhotos) throw const BackendFailure('Не больше $maxPhotos фото');
+    if (_mine == null) throw BackendFailure(t('Сначала сохраните анкету', 'Адегенде анкетаны сактаңыз'));
+    if (_photos.length >= maxPhotos)
+      throw BackendFailure(t('Не больше $maxPhotos фото', '$maxPhotos сүрөттөн ашпасын'));
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final p = WorkPhoto(id: _nextPhotoId++, bytes: photo.full, thumbBytes: photo.thumb);
     _photos.add(p);
@@ -177,23 +227,28 @@ class DemoExecutorRepo implements ExecutorRepo {
 }
 
 class DemoCatalogRepo implements CatalogRepo {
-  DemoCatalogRepo(this._executors, this._listings);
+  DemoCatalogRepo(this._executors, this._listings, this._mod);
 
   final DemoExecutorRepo _executors;
   final DemoListingRepo _listings;
+  final DemoModeration _mod;
 
   @override
   Future<List<CategoryGroup>> groups() async => demoGroups;
 
   @override
-  Future<List<WorkCategory>> categories() async => demoCategories;
+  Future<List<WorkCategory>> categories() async => [
+        for (final c in demoCategories)
+          if (!_mod.inactiveCategories.contains(c.id)) c
+      ];
 
   @override
   Future<List<District>> districts() async => demoDistricts;
 
   @override
   Future<List<Executor>> executors() async => [
-        ...demoExecutors,
+        for (final e in demoExecutors)
+          if (!_mod.blocked.contains(e.id)) e,
         if (_executors.current case final m?) m,
       ];
 
@@ -208,9 +263,14 @@ class DemoOrderRepo implements OrderRepo {
   final DemoExecutorRepo _executors;
   final DemoNoticeRepo _notices;
 
+  /// Решения админа: скрытые заказы и заблокированные заказчики пропадают из ленты.
+  DemoModeration mod = DemoModeration();
+
   /// Все заказы демо-города: мои и выдуманных заказчиков.
   final List<Order> _orders = demoForeignOrders(DateTime.now());
   final List<OrderResponse> _responses = [];
+  final List<Review> _reviews = demoSampleReviews(DateTime.now());
+  int _nextReviewId = 1;
   int _nextId = 1;
   int _nextPhotoId = 1;
   int _nextResponseId = 1;
@@ -222,21 +282,23 @@ class DemoOrderRepo implements OrderRepo {
     final uid = _auth.account?.id;
     _orders.removeWhere((o) => o.customerId == uid || o.customerId == 'me');
     _responses.removeWhere((r) => r.executorId == uid || r.executorId == 'me');
+    _reviews.removeWhere((r) => r.executorId == 'me' || r.isMine);
     // Чужие заказы, где выбрали меня, снова открыты.
     for (var i = 0; i < _orders.length; i++) {
-      if (_orders[i].selectedExecutorId == 'me') _orders[i] = _copy(_orders[i], status: OrderStatus.open, unselect: true);
+      if (_orders[i].selectedExecutorId == 'me')
+        _orders[i] = _copy(_orders[i], status: OrderStatus.open, unselect: true);
     }
   }
 
   String get _uid {
     final a = _auth.account;
-    if (a == null) throw const BackendFailure('Нужно войти');
+    if (a == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
     return a.id;
   }
 
   int _index(int id) {
     final i = _orders.indexWhere((o) => o.id == id);
-    if (i < 0) throw const BackendFailure('Заказ не найден');
+    if (i < 0) throw BackendFailure(t('Заказ не найден', 'Буйрутма табылган жок'));
     return i;
   }
 
@@ -289,12 +351,13 @@ class DemoOrderRepo implements OrderRepo {
       selectedAt: o.selectedAt,
       closedAt: o.closedAt,
       responsesCount: n,
+      review: _reviews.where((r) => r.orderId == o.id).firstOrNull,
     );
   }
 
   Order _mineOrThrow(int id) {
     final o = _orders[_index(id)];
-    if (o.customerId != _uid) throw const BackendFailure('Заказ не найден');
+    if (o.customerId != _uid) throw BackendFailure(t('Заказ не найден', 'Буйрутма табылган жок'));
     return o;
   }
 
@@ -304,7 +367,10 @@ class DemoOrderRepo implements OrderRepo {
   @override
   Future<List<Order>> mine() async {
     final uid = _auth.account?.id;
-    return [for (final o in _orders.reversed) if (o.customerId == uid) view(o)];
+    return [
+      for (final o in _orders.reversed)
+        if (o.customerId == uid) view(o)
+    ];
   }
 
   @override
@@ -316,7 +382,8 @@ class DemoOrderRepo implements OrderRepo {
     final id = d.id;
     if (id == null) {
       if (_orders.where((o) => o.customerId == uid && o.isOpen).length >= 10) {
-        throw const BackendFailure('Открыто уже 10 заказов. Отмените ненужные, чтобы создать новый');
+        throw BackendFailure(t('Открыто уже 10 заказов. Отмените ненужные, чтобы создать новый',
+            '10 буйрутма ачык турат. Жаңысын түзүү үчүн керексиздерин жокко чыгарыңыз'));
       }
       final o = Order(
         id: _nextId++,
@@ -336,7 +403,7 @@ class DemoOrderRepo implements OrderRepo {
     }
     final i = _index(id);
     if (_orders[i].customerId != uid || !_orders[i].isOpen) {
-      throw const BackendFailure('Этот заказ уже нельзя изменить');
+      throw BackendFailure(t('Этот заказ уже нельзя изменить', 'Бул буйрутманы мындан ары өзгөртүүгө болбойт'));
     }
     return view(_orders[i] = _copy(_orders[i], d: d));
   }
@@ -364,7 +431,8 @@ class DemoOrderRepo implements OrderRepo {
         _notices.add(
           NoticeKind.newResponse,
           o.id,
-          'Новый отклик: ${formatSom((base * (0.85 + 0.15 * k)).round())} сом',
+          t('Новый отклик: ${formatSom((base * (0.85 + 0.15 * k)).round())} сом',
+              'Жаңы сунуш: ${formatSom((base * (0.85 + 0.15 * k)).round())} сом'),
           '${list[k].displayName}: ${demoResponseMessages[k % demoResponseMessages.length]}',
         );
       }
@@ -375,7 +443,8 @@ class DemoOrderRepo implements OrderRepo {
   @override
   Future<void> cancel(int orderId) async {
     final o = _mineOrThrow(orderId);
-    if (!o.isActive) throw const BackendFailure('Этот заказ уже нельзя отменить');
+    if (!o.isActive)
+      throw BackendFailure(t('Этот заказ уже нельзя отменить', 'Бул буйрутманы мындан ары жокко чыгарууга болбойт'));
     _orders[_index(orderId)] = _copy(o, status: OrderStatus.cancelled);
   }
 
@@ -384,7 +453,8 @@ class DemoOrderRepo implements OrderRepo {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await after;
     final i = _index(orderId);
-    if (_orders[i].photos.length >= maxOrderPhotos) throw const BackendFailure('Не больше $maxOrderPhotos фото');
+    if (_orders[i].photos.length >= maxOrderPhotos)
+      throw BackendFailure(t('Не больше $maxOrderPhotos фото', '$maxOrderPhotos сүрөттөн ашпасын'));
     final p = WorkPhoto(id: _nextPhotoId++, bytes: photo.full, thumbBytes: photo.thumb);
     _orders[i] = _copy(_orders[i], photos: [..._orders[i].photos, p]);
     return p;
@@ -414,9 +484,11 @@ class DemoOrderRepo implements OrderRepo {
   Future<Order> select(int orderId, String executorId) async {
     final o = _mineOrThrow(orderId);
     if (!_responses.any((r) => r.orderId == orderId && r.executorId == executorId)) {
-      throw const BackendFailure('Этот мастер не откликался на заказ');
+      throw BackendFailure(t('Этот мастер не откликался на заказ', 'Бул уста буйрутмага сунуш берген эмес'));
     }
-    if (!o.isOpen) throw const BackendFailure('Исполнителя уже выбрали или заказ отменён');
+    if (!o.isOpen)
+      throw BackendFailure(
+          t('Исполнителя уже выбрали или заказ отменён', 'Аткаруучу тандалып калган же буйрутма жокко чыгарылган'));
     await Future<void>.delayed(const Duration(milliseconds: 300));
     final updated = _orders[_index(orderId)] = _copy(o, status: OrderStatus.assigned, selected: executorId);
     return view(updated);
@@ -426,7 +498,8 @@ class DemoOrderRepo implements OrderRepo {
   Future<Order> close(int orderId) async {
     final o = _mineOrThrow(orderId);
     if (o.status != OrderStatus.assigned) {
-      throw const BackendFailure('Закрыть можно только заказ с выбранным мастером');
+      throw BackendFailure(
+          t('Закрыть можно только заказ с выбранным мастером', 'Уста тандалган буйрутманы гана жабууга болот'));
     }
     final updated = _orders[_index(orderId)] = _copy(o, status: OrderStatus.closed, closedAt: DateTime.now());
     return view(updated);
@@ -437,19 +510,48 @@ class DemoOrderRepo implements OrderRepo {
     final uid = _uid;
     final o = _orders[_index(orderId)];
     if (o.status != OrderStatus.assigned && o.status != OrderStatus.closed) {
-      throw const BackendFailure('Номер откроется после выбора исполнителя');
+      throw BackendFailure(t('Номер откроется после выбора исполнителя', 'Номер аткаруучу тандалгандан кийин ачылат'));
     }
     if (o.customerId == uid) {
       final e = _allExecutors.where((e) => e.id == o.selectedExecutorId).firstOrNull;
-      if (e == null) throw const BackendFailure('Мастер удалил аккаунт');
+      if (e == null) throw BackendFailure(t('Мастер удалил аккаунт', 'Уста аккаунтун өчүрдү'));
       return Contact(firstName: e.firstName, lastName: e.lastName, phone: demoExecutorPhone(e.id));
     }
     if (o.selectedExecutorId == uid) {
       final c = demoCustomers[o.customerId];
-      if (c == null) throw const BackendFailure('Заказ не найден');
+      if (c == null) throw BackendFailure(t('Заказ не найден', 'Буйрутма табылган жок'));
       return c;
     }
-    throw const BackendFailure('Номер откроется после выбора исполнителя');
+    throw BackendFailure(t('Номер откроется после выбора исполнителя', 'Номер аткаруучу тандалгандан кийин ачылат'));
+  }
+
+  /// Точки заказов. У выдуманных заказов из ленты точки заданы в demoOrderPoints.
+  final Map<int, GeoPoint> _points = {...demoOrderPoints};
+
+  @override
+  Future<void> setPoint(int orderId, GeoPoint? point) async {
+    final o = _orders[_index(orderId)];
+    if (o.customerId != _uid) throw BackendFailure(t('Заказ не найден', 'Буйрутма табылган жок'));
+    if (!o.isActive)
+      throw BackendFailure(t('Этот заказ уже нельзя изменить', 'Бул буйрутманы мындан ары өзгөртүүгө болбойт'));
+    if (point == null) {
+      _points.remove(orderId);
+    } else {
+      if (!insideKg(point))
+        throw BackendFailure(t('Точка должна быть в Кыргызстане', 'Чекит Кыргызстанда болушу керек'));
+      _points[orderId] = point;
+    }
+  }
+
+  @override
+  Future<GeoPoint?> point(int orderId) async {
+    final o = _orders[_index(orderId)];
+    final uid = _uid;
+    final chosen = o.selectedExecutorId == uid && (o.status == OrderStatus.assigned || o.status == OrderStatus.closed);
+    if (o.customerId != uid && !chosen) {
+      throw BackendFailure(t('Точка откроется после выбора исполнителя', 'Чекит аткаруучу тандалгандан кийин ачылат'));
+    }
+    return _points[orderId];
   }
 
   // ───── Сторона мастера ─────
@@ -462,6 +564,8 @@ class DemoOrderRepo implements OrderRepo {
       for (final o in _orders.reversed)
         if (o.isOpen &&
             o.customerId != uid &&
+            !mod.hiddenOrders.contains(o.id) &&
+            !mod.blocked.contains(o.customerId) &&
             (o.targetExecutorId == uid || (!o.isDirect && me.categoryIds.contains(o.categoryId))))
           (order: view(o), mine: _responses.where((r) => r.orderId == o.id && r.executorId == uid).firstOrNull),
     ];
@@ -478,14 +582,18 @@ class DemoOrderRepo implements OrderRepo {
   OrderResponse send(ResponseDraft d) {
     final uid = _uid;
     final me = _executors.current;
-    if (me == null || !me.isActive) throw const BackendFailure('Откликаться можно с включённой анкетой мастера');
+    if (me == null || !me.isActive)
+      throw BackendFailure(t('Откликаться можно с включённой анкетой мастера',
+          'Сунуш берүү үчүн уста анкетаңыз күйгүзүлгөн болушу керек'));
     final errors = validateResponse(d);
     if (errors.isNotEmpty) throw BackendFailure(errors.first);
     final o = _orders[_index(d.orderId)];
-    if (!o.isOpen) throw const BackendFailure('Заказчик уже выбрал исполнителя или отменил заказ');
-    if (o.customerId == uid) throw const BackendFailure('Это ваш заказ');
+    if (!o.isOpen)
+      throw BackendFailure(t('Заказчик уже выбрал исполнителя или отменил заказ',
+          'Буйрутмачы аткаруучуну тандап койгон же буйрутманы жокко чыгарган'));
+    if (o.customerId == uid) throw BackendFailure(t('Это ваш заказ', 'Бул сиздин буйрутмаңыз'));
     if (o.isDirect ? o.targetExecutorId != uid : !me.categoryIds.contains(o.categoryId)) {
-      throw const BackendFailure('Этой специальности нет в вашей анкете');
+      throw BackendFailure(t('Этой специальности нет в вашей анкете', 'Бул адистик анкетаңызда жок'));
     }
     final i = _responses.indexWhere((r) => r.orderId == d.orderId && r.executorId == uid);
     final r = OrderResponse(
@@ -505,8 +613,28 @@ class DemoOrderRepo implements OrderRepo {
           if (k < 0 || !_orders[k].isOpen) return;
           if (!_responses.any((x) => x.orderId == o.id && x.executorId == uid)) return;
           _orders[k] = _copy(_orders[k], status: OrderStatus.assigned, selected: uid);
-          _notices.add(NoticeKind.selected, o.id, 'Вас выбрали исполнителем', 'Номер заказчика открыт. ${o.description}');
+          _notices.add(NoticeKind.selected, o.id, t('Вас выбрали исполнителем', 'Сизди аткаруучу кылып тандашты'),
+              t('Номер заказчика открыт. ${o.description}', 'Буйрутмачынын номери ачылды. ${o.description}'));
           _changed();
+          // Ещё через пару секунд работа «сделана»: заказчик закрывает заказ и оставляет отзыв.
+          Future<void>.delayed(delay * 2, () {
+            final i = _orders.indexWhere((x) => x.id == o.id);
+            if (i < 0 || _orders[i].status != OrderStatus.assigned || _orders[i].selectedExecutorId != uid) return;
+            _orders[i] = _copy(_orders[i], status: OrderStatus.closed, closedAt: DateTime.now());
+            final c = demoCustomers[o.customerId];
+            _addReview(Review(
+              id: _nextReviewId++,
+              orderId: o.id,
+              executorId: uid,
+              rating: 5,
+              author: c?.name ?? t('Заказчик', 'Буйрутмачы'),
+              text: 'Всё сделал быстро и аккуратно, спасибо!', // ru-only
+              createdAt: DateTime.now(),
+            ));
+            _notices.add(NoticeKind.newReview, o.id, t('Новый отзыв: ★★★★★', 'Жаңы пикир: ★★★★★'),
+                'Всё сделал быстро и аккуратно, спасибо!'); // ru-only
+            _changed();
+          });
         });
       }
     } else {
@@ -520,10 +648,121 @@ class DemoOrderRepo implements OrderRepo {
     final uid = _uid;
     final o = _orders[_index(orderId)];
     if (!o.isOpen || !_responses.any((r) => r.orderId == orderId && r.executorId == uid)) {
-      throw const BackendFailure('Отклик уже нельзя отозвать');
+      throw BackendFailure(t('Отклик уже нельзя отозвать', 'Сунушту мындан ары кайтарып алууга болбойт'));
     }
     _responses.removeWhere((r) => r.orderId == orderId && r.executorId == uid);
     responsesRevision.value++;
+  }
+}
+
+extension on DemoOrderRepo {
+  void _addReview(Review r) {
+    final i = _reviews.indexWhere((x) => x.orderId == r.orderId && r.orderId != 0);
+    if (i < 0) {
+      _reviews.add(r);
+    } else {
+      _reviews[i] = r;
+    }
+    _recountMine();
+  }
+
+  /// Рейтинг моей анкеты, как его пересчитал бы сервер.
+  void _recountMine() {
+    final mine = _reviews.where((r) => r.executorId == 'me').toList();
+    _executors.rating = mine.isEmpty ? null : reviewSummary(mine).average;
+    _executors.reviewsCount = mine.length;
+  }
+}
+
+class DemoReviewRepo implements ReviewRepo {
+  DemoReviewRepo(this._o, this._mod);
+
+  final DemoOrderRepo _o;
+  final DemoModeration _mod;
+  final Set<int> reported = {};
+
+  @override
+  Future<List<Review>> forExecutor(String executorId) async {
+    final uid = _o._auth.account?.id;
+    return [
+      for (final r in _o._reviews.reversed)
+        if (r.executorId == executorId && !_mod.hiddenReviews.contains(r.id))
+          Review(
+            id: r.id,
+            orderId: r.orderId,
+            executorId: r.executorId,
+            rating: r.rating,
+            text: r.text,
+            author: r.author,
+            reply: r.reply,
+            repliedAt: r.repliedAt,
+            createdAt: r.createdAt,
+            isMine: r.isMine && uid != null,
+          ),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  @override
+  Future<Review> leave(int orderId, int rating, String text) async {
+    final errors = validateReview(rating, text);
+    if (errors.isNotEmpty) throw BackendFailure(errors.first);
+    final o = _o._mineOrThrow(orderId);
+    if (o.status != OrderStatus.closed)
+      throw BackendFailure(
+          t('Отзыв можно оставить после закрытия заказа', 'Пикирди буйрутма жабылгандан кийин калтырууга болот'));
+    final ex = o.selectedExecutorId;
+    if (ex == null) throw BackendFailure(t('Мастер удалил аккаунт', 'Уста аккаунтун өчүрдү'));
+    final old = _o._reviews.where((r) => r.orderId == orderId).firstOrNull;
+    if (old != null && old.reply != null)
+      throw BackendFailure(
+          t('Мастер уже ответил, отзыв изменить нельзя', 'Уста жооп берип койгон, пикирди өзгөртүүгө болбойт'));
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    final a = _o._auth.account;
+    final name = a == null ? '' : Contact(firstName: a.firstName, lastName: a.lastName, phone: '').name;
+    final r = Review(
+      id: old?.id ?? _o._nextReviewId++,
+      orderId: orderId,
+      executorId: ex,
+      rating: rating,
+      text: text.trim(),
+      author: name,
+      createdAt: old?.createdAt ?? DateTime.now(),
+      isMine: true,
+    );
+    _o._addReview(r);
+    catalogRevision.value++;
+    _o._changed();
+    return r;
+  }
+
+  @override
+  Future<Review> reply(int reviewId, String text) async {
+    final errors = validateReply(text);
+    if (errors.isNotEmpty) throw BackendFailure(errors.first);
+    final i = _o._reviews.indexWhere((r) => r.id == reviewId && r.executorId == _o._auth.account?.id);
+    if (i < 0) throw BackendFailure(t('Отзыв не найден', 'Пикир табылган жок'));
+    final r = _o._reviews[i];
+    final updated = Review(
+      id: r.id,
+      orderId: r.orderId,
+      executorId: r.executorId,
+      rating: r.rating,
+      text: r.text,
+      author: r.author,
+      reply: text.trim(),
+      repliedAt: DateTime.now(),
+      createdAt: r.createdAt,
+      isMine: r.isMine,
+    );
+    _o._reviews[i] = updated;
+    return updated;
+  }
+
+  @override
+  Future<void> report(int reviewId, ReportReason reason, {String comment = ''}) async {
+    if (_o._auth.account == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
+    reported.add(reviewId);
+    _mod.report('review', reviewId, reportReasonCodes[reason]!);
   }
 }
 
@@ -563,7 +802,7 @@ class DemoListingRepo implements ListingRepo {
 
   int _index(int id) {
     final i = _items.indexWhere((l) => l.id == id);
-    if (i < 0) throw const BackendFailure('Объявление не найдено');
+    if (i < 0) throw BackendFailure(t('Объявление не найдено', 'Жарыя табылган жок'));
     return i;
   }
 
@@ -587,9 +826,9 @@ class DemoListingRepo implements ListingRepo {
   @override
   Future<Listing> save(ListingDraft d) async {
     final a = _auth.account;
-    if (a == null) throw const BackendFailure('Нужно войти');
+    if (a == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
     final me = _executors.current;
-    if (me == null) throw const BackendFailure('Сначала заполните анкету мастера');
+    if (me == null) throw BackendFailure(t('Сначала заполните анкету мастера', 'Адегенде уста анкетасын толтуруңуз'));
     final errors = validateListingDraft(d, allowedCategories: me.categoryIds);
     if (errors.isNotEmpty) throw BackendFailure(errors.first);
     await Future<void>.delayed(const Duration(milliseconds: 300));
@@ -597,7 +836,8 @@ class DemoListingRepo implements ListingRepo {
     final Listing result;
     if (id == null) {
       if (_items.length >= maxListings) {
-        throw const BackendFailure('Не больше $maxListings объявлений. Удалите ненужное, чтобы добавить новое');
+        throw BackendFailure(t('Не больше $maxListings объявлений. Удалите ненужное, чтобы добавить новое',
+            '$maxListings жарыядан ашпасын. Жаңысын кошуу үчүн керексизин өчүрүңүз'));
       }
       final now = DateTime.now();
       result = _copy(
@@ -624,7 +864,8 @@ class DemoListingRepo implements ListingRepo {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     await after;
     final i = _index(listingId);
-    if (_items[i].photos.length >= maxListingPhotos) throw const BackendFailure('Не больше $maxListingPhotos фото');
+    if (_items[i].photos.length >= maxListingPhotos)
+      throw BackendFailure(t('Не больше $maxListingPhotos фото', '$maxListingPhotos сүрөттөн ашпасын'));
     final p = WorkPhoto(id: _nextPhotoId++, bytes: photo.full, thumbBytes: photo.thumb);
     _items[i] = _copy(_items[i], photos: [..._items[i].photos, p]);
     return p;
@@ -690,4 +931,431 @@ class DemoNoticeRepo implements NoticeRepo {
 
   @override
   Future<void> unregisterDevice(String token) async {}
+}
+
+/// Ответы выдуманного собеседника в демо-чате.
+const _demoReplies = [
+  'Здравствуйте! Да, договорились.', // ru-only
+  'Хорошо, буду к 10 утра. Если что-то изменится, напишу.', // ru-only
+  'Понял, спасибо!', // ru-only
+];
+
+class DemoChatRepo implements ChatRepo {
+  DemoChatRepo(this._o, this._mod);
+
+  final DemoOrderRepo _o;
+  final DemoModeration _mod;
+  final List<ChatMessage> _messages = [];
+  int _nextId = 1;
+  int? _watching;
+  void Function()? _onChange;
+
+  void clear() => _messages.clear();
+
+  String? get _uid => _o._auth.account?.id;
+
+  /// Заказы, где я заказчик или выбранный мастер.
+  List<Order> get _myChatOrders {
+    final uid = _uid;
+    if (uid == null) return const [];
+    return [
+      for (final o in _o._orders)
+        if (o.selectedExecutorId != null && (o.customerId == uid || o.selectedExecutorId == uid)) o,
+    ];
+  }
+
+  Order _order(int orderId) {
+    final o = _myChatOrders.where((o) => o.id == orderId).firstOrNull;
+    if (o == null) throw BackendFailure(t('Чат не найден', 'Чат табылган жок'));
+    return o;
+  }
+
+  /// Собеседник: для моего заказа — выбранный мастер, для чужого — его заказчик.
+  (String id, String name) _other(Order o) {
+    if (o.customerId == _uid) {
+      final e = _o._allExecutors.where((e) => e.id == o.selectedExecutorId).firstOrNull;
+      return (o.selectedExecutorId!, e?.displayName ?? t('Мастер', 'Уста'));
+    }
+    return (o.customerId, demoCustomers[o.customerId]?.name ?? t('Заказчик', 'Буйрутмачы'));
+  }
+
+  @override
+  Future<List<ChatSummary>> chats() async {
+    final uid = _uid;
+    final list = [
+      for (final o in _myChatOrders)
+        if (_messages.where((m) => m.orderId == o.id).toList() case final msgs)
+          ChatSummary(
+            orderId: o.id,
+            categoryId: o.categoryId,
+            description: o.description,
+            status: o.status,
+            iAmCustomer: o.customerId == uid,
+            otherName: _other(o).$2,
+            last: msgs.lastOrNull,
+            unread: msgs.where((m) => m.senderId != uid && m.readAt == null).length,
+            sortAt: msgs.lastOrNull?.createdAt ?? o.selectedAt ?? o.createdAt,
+          ),
+    ]..sort((a, b) => b.sortAt.compareTo(a.sortAt));
+    return list;
+  }
+
+  @override
+  Future<List<ChatMessage>> messages(int orderId) async {
+    _order(orderId);
+    return [
+      for (final m in _messages)
+        if (m.orderId == orderId && !_mod.hiddenMessages.contains(m.id)) m
+    ];
+  }
+
+  @override
+  Future<ChatMessage> send(int orderId, String text, {PreparedPhoto? photo}) async {
+    final uid = _uid;
+    if (uid == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
+    final errors = validateMessage(text, hasPhoto: photo != null);
+    if (errors.isNotEmpty) throw BackendFailure(errors.first);
+    final o = _order(orderId);
+    if (o.status != OrderStatus.assigned && o.status != OrderStatus.closed) {
+      throw BackendFailure(t('Заказ отменён, писать в этот чат больше нельзя',
+          'Буйрутма жокко чыгарылды, бул чатка мындан ары жазууга болбойт'));
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    final id = _nextId++;
+    final m = ChatMessage(
+      id: id,
+      orderId: orderId,
+      senderId: uid,
+      text: text.trim(),
+      photo: photo == null ? null : WorkPhoto(id: id, bytes: photo.full, thumbBytes: photo.thumb),
+      createdAt: DateTime.now(),
+    );
+    _messages.add(m);
+    _autoReply(o);
+    return m;
+  }
+
+  /// Собеседник «читает» и отвечает через пару секунд.
+  void _autoReply(Order o) {
+    final other = _other(o);
+    final already = _messages.where((m) => m.orderId == o.id && m.senderId == other.$1).length;
+    Future<void>.delayed(_o.delay, () {
+      final uid = _uid;
+      if (uid == null) return;
+      for (var i = 0; i < _messages.length; i++) {
+        final m = _messages[i];
+        if (m.orderId == o.id && m.senderId == uid && m.readAt == null) {
+          _messages[i] = ChatMessage(
+            id: m.id,
+            orderId: m.orderId,
+            senderId: m.senderId,
+            text: m.text,
+            photo: m.photo,
+            createdAt: m.createdAt,
+            readAt: DateTime.now(),
+          );
+        }
+      }
+      final text = _demoReplies[already % _demoReplies.length];
+      _messages
+          .add(ChatMessage(id: _nextId++, orderId: o.id, senderId: other.$1, text: text, createdAt: DateTime.now()));
+      if (_watching != o.id) {
+        _o._notices.add(NoticeKind.newMessage, o.id, t('Новое сообщение', 'Жаңы билдирүү'), '${other.$2}: $text');
+      }
+      if (_watching == o.id) _onChange?.call();
+      _o._changed();
+    });
+  }
+
+  @override
+  Future<void> markRead(int orderId) async {
+    final uid = _uid;
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.orderId == orderId && m.senderId != uid && m.readAt == null) {
+        _messages[i] = ChatMessage(
+          id: m.id,
+          orderId: m.orderId,
+          senderId: m.senderId,
+          text: m.text,
+          photo: m.photo,
+          createdAt: m.createdAt,
+          readAt: DateTime.now(),
+        );
+      }
+    }
+  }
+
+  final Set<int> reported = {};
+
+  @override
+  Future<void> report(int messageId, ReportReason reason) async {
+    final m = _messages.where((m) => m.id == messageId).firstOrNull;
+    if (m == null || m.senderId == _uid) throw BackendFailure(t('Сообщение не найдено', 'Билдирүү табылган жок'));
+    reported.add(messageId);
+    _mod.report('message', messageId, reportReasonCodes[reason]!);
+  }
+
+  @override
+  void watch(int? orderId, void Function() onChange) {
+    _watching = orderId;
+    _onChange = orderId == null ? null : onChange;
+  }
+}
+
+class DemoAdminRepo implements AdminRepo {
+  DemoAdminRepo(this._b);
+
+  final DemoBackend _b;
+
+  DemoModeration get _m => _b.moderation;
+  List<Order> get _orders => _b.orders._orders;
+
+  void _require() {
+    if (!(_b.auth.account?.isAdmin ?? false))
+      throw BackendFailure(t('Нужны права администратора', 'Администратордун укуктары керек'));
+  }
+
+  @override
+  Future<Map<String, int>> stats() async {
+    _require();
+    final week = DateTime.now().subtract(const Duration(days: 7));
+    final responses = _b.orders._responses;
+    final old = _orders.where(
+        (o) => o.createdAt.isAfter(week) && o.createdAt.isBefore(DateTime.now().subtract(const Duration(days: 1))));
+    return {
+      'users': demoExecutors.length + demoCustomers.length + 1,
+      'users_week': 1,
+      'executors': demoExecutors.where((e) => e.isActive && !_m.blocked.contains(e.id)).length +
+          (_b.executors.current == null ? 0 : 1),
+      'blocked': _m.blocked.length,
+      'orders_open': _orders.where((o) => o.status == OrderStatus.open).length,
+      'orders_assigned': _orders.where((o) => o.status == OrderStatus.assigned).length,
+      'orders_closed': _orders.where((o) => o.status == OrderStatus.closed).length,
+      'orders_cancelled': _orders.where((o) => o.status == OrderStatus.cancelled).length,
+      'orders_week': _orders.where((o) => o.createdAt.isAfter(week)).length,
+      'closed_week': _orders.where((o) => o.closedAt?.isAfter(week) ?? false).length,
+      'responses': responses.length,
+      'responses_week': responses.where((r) => r.createdAt.isAfter(week)).length,
+      'answered_24h': old.where((o) => responses.any((r) => r.orderId == o.id)).length,
+      'orders_week_old': old.length,
+      'reviews': _b.orders._reviews.where((r) => !_m.hiddenReviews.contains(r.id)).length,
+      'messages_week': _b.chats._messages.length,
+      'reports_new': _m.status.values.where((s) => s == 'new').length,
+    };
+  }
+
+  @override
+  Future<List<AdminReport>> reports({bool onlyNew = true}) async {
+    _require();
+    final out = <AdminReport>[];
+    for (final e in _m.status.entries) {
+      if (onlyNew && e.value != 'new') continue;
+      final (kind, id) = e.key;
+      final rs = _m.reports.where((r) => r.$1 == kind && r.$2 == id).toList();
+      String text = '';
+      int? rating;
+      String? author;
+      String authorName = '';
+      bool photo = false;
+      if (kind == 'review') {
+        final r = _b.orders._reviews.where((r) => r.id == id).firstOrNull;
+        text = r?.text ?? '';
+        rating = r?.rating;
+        author = r?.isMine ?? false ? 'me' : null;
+        authorName = r?.author ?? '';
+      } else {
+        final m = _b.chats._messages.where((m) => m.id == id).firstOrNull;
+        text = m?.text ?? '';
+        photo = m?.photo != null;
+        author = m?.senderId;
+        authorName = demoCustomers[author]?.name ??
+            demoExecutors.where((x) => x.id == author).firstOrNull?.displayName ??
+            t('Вы', 'Сиз');
+      }
+      out.add(AdminReport(
+        targetKind: kind,
+        targetId: id,
+        count: rs.length,
+        reasons: {for (final r in rs) r.$3}.toList(),
+        status: e.value,
+        lastAt: rs.isEmpty ? DateTime.now() : rs.last.$4,
+        text: text,
+        rating: rating,
+        hasPhoto: photo,
+        hidden: kind == 'review' ? _m.hiddenReviews.contains(id) : _m.hiddenMessages.contains(id),
+        authorId: author,
+        authorName: authorName,
+        authorBlocked: author != null && _m.blocked.contains(author),
+      ));
+    }
+    out.sort((a, b) => b.lastAt.compareTo(a.lastAt));
+    return out;
+  }
+
+  @override
+  Future<void> resolve(AdminReport r, {required bool hide, bool block = false}) async {
+    _require();
+    final set = r.targetKind == 'review' ? _m.hiddenReviews : _m.hiddenMessages;
+    hide ? set.add(r.targetId) : set.remove(r.targetId);
+    _m.status[(r.targetKind, r.targetId)] = hide ? 'accepted' : 'rejected';
+    final a = r.authorId;
+    if (block && a != null && a != 'me') _m.blocked.add(a);
+    catalogRevision.value++;
+  }
+
+  @override
+  Future<List<AdminUser>> users(String query) async {
+    _require();
+    final now = DateTime.now();
+    final all = [
+      AdminUser(
+        id: 'me',
+        name: _b.auth.account?.fullName ?? t('Вы', 'Сиз'),
+        phone: _b.auth.account?.phone ?? '',
+        isAdmin: true,
+        isExecutor: _b.executors.current != null,
+        orders: _orders.where((o) => o.customerId == 'me').length,
+        createdAt: now,
+      ),
+      for (final e in demoExecutors)
+        AdminUser(
+          id: e.id,
+          name: e.displayName,
+          phone: demoExecutorPhone(e.id),
+          isExecutor: true,
+          isBlocked: _m.blocked.contains(e.id),
+          createdAt: now.subtract(const Duration(days: 20)),
+        ),
+      for (final c in demoCustomers.entries)
+        AdminUser(
+          id: c.key,
+          name: c.value.name,
+          phone: c.value.phone,
+          isBlocked: _m.blocked.contains(c.key),
+          orders: _orders.where((o) => o.customerId == c.key).length,
+          createdAt: now.subtract(const Duration(days: 10)),
+        ),
+    ];
+    final q = query.trim().toLowerCase();
+    final digits = q.replaceAll(RegExp(r'\D'), '');
+    return [
+      for (final u in all)
+        if (q.isEmpty || u.name.toLowerCase().contains(q) || (digits.isNotEmpty && u.phone.contains(digits))) u,
+    ];
+  }
+
+  @override
+  Future<void> setBlocked(String userId, bool blocked) async {
+    _require();
+    if (userId == 'me') throw BackendFailure(t('Себя заблокировать нельзя', 'Өзүңүздү бөгөттөөгө болбойт'));
+    blocked ? _m.blocked.add(userId) : _m.blocked.remove(userId);
+    catalogRevision.value++;
+  }
+
+  @override
+  Future<List<AdminOrder>> orders({bool onlyHidden = false}) async {
+    _require();
+    return [
+      for (final o in _orders.reversed)
+        if (!onlyHidden || _m.hiddenOrders.contains(o.id))
+          AdminOrder(
+            order: _b.orders.view(o),
+            hidden: _m.hiddenOrders.contains(o.id),
+            customerName: demoCustomers[o.customerId]?.name ?? (_b.auth.account?.fullName ?? t('Вы', 'Сиз')),
+          ),
+    ];
+  }
+
+  @override
+  Future<void> setOrderHidden(int orderId, bool hidden) async {
+    _require();
+    hidden ? _m.hiddenOrders.add(orderId) : _m.hiddenOrders.remove(orderId);
+  }
+
+  @override
+  Future<List<AdminCategory>> categories() async {
+    _require();
+    final ex = [...demoExecutors, if (_b.executors.current case final m?) m];
+    return [
+      for (final c in demoCategories)
+        AdminCategory(
+          id: c.id,
+          groupId: c.groupId,
+          name: c.name,
+          icon: c.icon,
+          isActive: !_m.inactiveCategories.contains(c.id),
+          executors: ex.where((e) => e.isActive && !_m.blocked.contains(e.id) && e.categoryIds.contains(c.id)).length,
+          orders: _orders.where((o) => o.categoryId == c.id).length,
+        ),
+    ];
+  }
+
+  @override
+  Future<void> setCategoryActive(int categoryId, bool active) async {
+    _require();
+    active ? _m.inactiveCategories.remove(categoryId) : _m.inactiveCategories.add(categoryId);
+    catalogRevision.value++;
+  }
+}
+
+/// Выдуманные магазины и пункты проката (demoShops). В демо вы — админ и можете их менять.
+class DemoShopRepo implements ShopRepo {
+  DemoShopRepo(this._auth);
+
+  final DemoAuth _auth;
+  final List<Shop> _shops = [...demoShops];
+
+  void _require() {
+    if (!(_auth.account?.isAdmin ?? false)) {
+      throw BackendFailure(t('Нужны права администратора', 'Администратордун укуктары керек'));
+    }
+  }
+
+  @override
+  Future<List<Shop>> shops() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return [
+      for (final s in _shops)
+        if (s.isActive) s
+    ];
+  }
+
+  @override
+  Future<List<Shop>> adminShops() async {
+    _require();
+    return [..._shops]..sort((a, b) => a.isActive != b.isActive ? (a.isActive ? -1 : 1) : a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<int> save(ShopDraft d) async {
+    _require();
+    final p = d.problem;
+    if (p != null) throw BackendFailure(p);
+    final i = _shops.indexWhere((s) => s.id == d.id);
+    if (d.id != null && i < 0) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    final newId = _shops.fold(0, (m, s) => s.id > m ? s.id : m) + 1;
+    final shop = d.toShop(newId, isActive: i < 0 ? true : _shops[i].isActive);
+    if (i < 0) {
+      _shops.add(shop);
+    } else {
+      _shops[i] = shop;
+    }
+    return shop.id;
+  }
+
+  @override
+  Future<void> setActive(int shopId, bool active) async {
+    _require();
+    final i = _shops.indexWhere((s) => s.id == shopId);
+    if (i < 0) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    _shops[i] = ShopDraft.of(_shops[i]).toShop(shopId, isActive: active);
+  }
+
+  @override
+  Future<void> delete(int shopId) async {
+    _require();
+    if (_shops.where((s) => s.id == shopId).isEmpty) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    _shops.removeWhere((s) => s.id == shopId);
+  }
 }

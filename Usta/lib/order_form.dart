@@ -6,11 +6,17 @@ import 'package:flutter/services.dart';
 import 'auth_screens.dart';
 import 'backend.dart';
 import 'catalog_screen.dart';
+import 'geo.dart';
 import 'icons.dart';
+import 'l10n.dart';
+import 'kg_map.dart';
 import 'models.dart';
+import 'mascot.dart';
+import 'my_place.dart';
 import 'order_logic.dart';
 import 'order_screen.dart';
 import 'photos.dart';
+import 'place_picker.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -34,13 +40,17 @@ Future<void> openOrderForm(
   if (edit != null) {
     messenger
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text('Заказ изменён', style: ts(14, color: C.white))));
+      ..showSnackBar(SnackBar(content: Text(t('Заказ изменён', 'Буйрутма өзгөртүлдү'), style: ts(14, color: C.onInk))));
     return;
   }
   nav.push(MaterialPageRoute<void>(builder: (_) => OrderScreen(orderId: saved.id, justPublished: true)));
 }
 
-const _stepTitles = ['Что нужно сделать', 'Где и за сколько', 'Проверьте заказ'];
+List<String> get _stepTitles => [
+      t('Что нужно сделать', 'Эмне кылуу керек'),
+      t('Где и за сколько', 'Кайда жана канчага'),
+      t('Проверьте заказ', 'Буйрутманы текшериңиз')
+    ];
 
 class OrderFormScreen extends StatefulWidget {
   const OrderFormScreen({super.key, this.text = '', this.target, this.edit, this.categoryId});
@@ -62,9 +72,41 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           description: widget.text,
           targetExecutorId: widget.target?.id,
           // Категория из объявления, или у мастера одна специальность — сразу её и ставим.
-          categoryId: widget.categoryId ??
-              (widget.target?.categoryIds.length == 1 ? widget.target!.categoryIds.first : null),
+          categoryId:
+              widget.categoryId ?? (widget.target?.categoryIds.length == 1 ? widget.target!.categoryIds.first : null),
+          // Город из шапки главной, если человек его выбирал.
+          districtId: myPlace.chosen ? myPlace.place.id : null,
         );
+
+  /// Точка на карте. Хранится отдельно от заказа и отправляется после сохранения.
+  GeoPoint? _point;
+  bool _pointTouched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    final id = widget.edit?.id;
+    if (id != null) {
+      orderRepo.point(id).then((p) {
+        if (mounted && !_pointTouched) setState(() => _point = p);
+      }, onError: (_) {});
+    }
+  }
+
+  Future<void> _editPoint() async {
+    final city = _d.districtId == null ? null : placeById(_d.districtId!);
+    final r = await pickPoint(context, initial: _point, city: city);
+    if (r == null || !mounted) return;
+    setState(() {
+      _point = r.point;
+      _pointTouched = true;
+      // Город не выбран — берём ближайший к точке.
+      final p = r.point;
+      if (_d.districtId == null && p != null) _d.districtId = nearestPlace(p.lat, p.lng)?.id;
+      _errors = const [];
+    });
+  }
+
   late final _desc = TextEditingController(text: _d.description);
   late final _min = TextEditingController(text: _d.budgetMin?.toString() ?? '');
   late final _max = TextEditingController(text: _d.budgetMax?.toString() ?? '');
@@ -81,9 +123,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   bool get _isEdit => widget.edit != null;
 
   bool get _dirty =>
-      _desc.text.trim() != (widget.edit?.description ?? widget.text).trim() ||
-      _photos.hasChanges ||
-      _step > 0;
+      _desc.text.trim() != (widget.edit?.description ?? widget.text).trim() || _photos.hasChanges || _step > 0;
 
   @override
   void dispose() {
@@ -129,7 +169,9 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       return;
     }
     final nav = Navigator.of(context);
-    final ok = await ensureSignedIn(context, reason: 'Чтобы опубликовать заказ, войдите по номеру телефона.');
+    final ok = await ensureSignedIn(context,
+        reason: t('Чтобы опубликовать заказ, войдите по номеру телефона.',
+            'Буйрутма жарыялоо үчүн телефон номериңиз менен кириңиз.'));
     if (!ok || !mounted) return;
     setState(() {
       _busy = true;
@@ -139,6 +181,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       final order = await orderRepo.save(_d);
       // Если фото не дойдут, повтор поправит этот же заказ, а не создаст второй.
       _d.id = order.id;
+      if (_pointTouched) {
+        await orderRepo.setPoint(order.id, _point);
+        _pointTouched = false;
+      }
       await _savePhotos(order.id);
       await refreshMyOrders();
       HapticFeedback.mediumImpact();
@@ -154,10 +200,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
   Future<void> _savePhotos(int orderId) async {
     if (!_photos.hasChanges) return;
     void progress() {
-      if (mounted) setState(() => _progress = 'Отправляем фото, осталось ${_photos.pending}');
+      if (mounted)
+        setState(() => _progress =
+            t('Отправляем фото, осталось ${_photos.pending}', 'Сүрөттөр жөнөтүлүүдө, калды: ${_photos.pending}'));
     }
 
     progress();
+    mascot.working();
     try {
       await _photos.sync(
         add: (p, after) => orderRepo.addPhoto(orderId, p, after: after),
@@ -166,9 +215,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       );
     } on BackendFailure catch (e) {
       throw BackendFailure(
-        '${_isEdit ? 'Заказ сохранён' : 'Заказ опубликован'}, но не все фото дошли. ${e.message}',
+        _isEdit
+            ? t('Заказ сохранён, но не все фото дошли. ${e.message}',
+                'Буйрутма сакталды, бирок бардык сүрөттөр жеткен жок. ${e.message}')
+            : t('Заказ опубликован, но не все фото дошли. ${e.message}',
+                'Буйрутма жарыяланды, бирок бардык сүрөттөр жеткен жок. ${e.message}'),
       );
     } finally {
+      mascot.done();
       if (mounted) setState(() => _progress = null);
     }
   }
@@ -188,13 +242,19 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: C.white,
-        title: Text(_isEdit ? 'Не сохранять изменения?' : 'Выйти без публикации?', style: ts(20, w: 700)),
-        content: Text('Всё, что вы написали, пропадёт.', style: ts(15, h: 1.4)),
+        title: Text(
+            _isEdit
+                ? t('Не сохранять изменения?', 'Өзгөртүүлөр сакталбасынбы?')
+                : t('Выйти без публикации?', 'Жарыялабай чыгасызбы?'),
+            style: ts(20, w: 700)),
+        content:
+            Text(t('Всё, что вы написали, пропадёт.', 'Жазгандарыңыздын баары өчүп калат.'), style: ts(15, h: 1.4)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Остаться', style: ts(15, w: 600))),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false), child: Text(t('Остаться', 'Калуу'), style: ts(15, w: 600))),
           TextButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text('Выйти', style: ts(15, w: 600, color: const Color(0xFFC03A3A))),
+            child: Text(t('Выйти', 'Чыгуу'), style: ts(15, w: 600, color: C.red)),
           ),
         ],
       ),
@@ -211,10 +271,10 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         if (!didPop) _onBack();
       },
       child: PaperPage(
-        title: _isEdit ? 'Изменить заказ' : _stepTitles[_step],
+        title: _isEdit ? t('Изменить заказ', 'Буйрутманы өзгөртүү') : _stepTitles[_step],
         trailing: Padding(
           padding: const EdgeInsets.only(right: 12),
-          child: Text('${_step + 1} из 3', style: ts(14, w: 600, color: C.muted)),
+          child: Text(t('${_step + 1} из 3', '${_step + 1} / 3'), style: ts(14, w: 600, color: C.muted)),
         ),
         bottom: Column(
           mainAxisSize: MainAxisSize.min,
@@ -231,18 +291,18 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             Row(
               children: [
                 if (_step > 0) ...[
-                  SecondaryButton(label: 'Назад', onTap: _busy ? null : () => _go(_step - 1)),
+                  SecondaryButton(label: t('Назад', 'Артка'), onTap: _busy ? null : () => _go(_step - 1)),
                   const SizedBox(width: 10),
                 ],
                 Expanded(
                   child: PrimaryButton(
                     label: !last
-                        ? 'Дальше'
+                        ? t('Дальше', 'Кийинки')
                         : _d.id != null && !_isEdit
-                            ? 'Повторить'
+                            ? t('Повторить', 'Кайталоо')
                             : _isEdit
-                                ? 'Сохранить'
-                                : 'Опубликовать',
+                                ? t('Сохранить', 'Сактоо')
+                                : t('Опубликовать', 'Жарыялоо'),
                     busy: _busy || _picking,
                     onTap: last ? _publish : _next,
                   ),
@@ -262,10 +322,11 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Text('Не удалось загрузить категории', style: ts(16, w: 600), textAlign: TextAlign.center),
+                      Text(t('Не удалось загрузить категории', 'Категориялар жүктөлгөн жок'),
+                          style: ts(16, w: 600), textAlign: TextAlign.center),
                       const SizedBox(height: 12),
                       SecondaryButton(
-                        label: 'Повторить',
+                        label: t('Повторить', 'Кайталоо'),
                         onTap: () => setState(() {
                           _data = cachedCatalog();
                         }),
@@ -275,7 +336,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 ),
               );
             }
-            if (data == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+            if (data == null) return Center(child: CircularProgressIndicator(color: C.ink));
             return ListView(
               controller: _scroll,
               padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
@@ -305,13 +366,15 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           child: _Note(
             icon: 'send',
             text: target != null
-                ? 'Заказ увидит только этот мастер: ${target.displayName}'
-                : 'Прямой заказ: его видит только выбранный мастер.',
+                ? t('Заказ увидит только этот мастер: ${target.displayName}',
+                    'Буйрутманы ушул уста гана көрөт: ${target.displayName}')
+                : t('Прямой заказ: его видит только выбранный мастер.', 'Түз буйрутма: аны тандалган уста гана көрөт.'),
           ),
         ),
       FormBlock(
-        title: 'Опишите задачу',
-        subtitle: 'Что сломалось или что построить, размеры, когда удобно. Адрес не пишите',
+        title: t('Опишите задачу', 'Тапшырманы жазыңыз'),
+        subtitle: t('Что сломалось или что построить, размеры, когда удобно. Адрес не пишите',
+            'Эмне бузулду же эмне куруу керек, өлчөмдөрү, качан ыңгайлуу. Даректи жазбаңыз'),
         child: TextField(
           controller: _desc,
           minLines: 4,
@@ -322,12 +385,15 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
           onChanged: (_) {
             if (_errors.isNotEmpty) setState(() => _errors = const []);
           },
-          decoration: inputDecoration(hint: 'Например: течёт смеситель на кухне, нужно заменить. Смеситель куплю сам'),
+          decoration: inputDecoration(
+              hint: t('Например: течёт смеситель на кухне, нужно заменить. Смеситель куплю сам',
+                  'Мисалы: ашканада кран агып жатат, алмаштыруу керек. Кранды өзүм сатып алам')),
         ),
       ),
       FormBlock(
-        title: 'Фото',
-        subtitle: 'По желанию, до $maxOrderPhotos. Их увидят только мастера. Не снимайте документы и людей',
+        title: t('Фото', 'Сүрөт'),
+        subtitle: t('По желанию, до $maxOrderPhotos. Их увидят только мастера. Не снимайте документы и людей',
+            'Каалосоңуз, $maxOrderPhotos сүрөткө чейин. Аларды усталар гана көрөт. Документтерди жана адамдарды тартпаңыз'),
         child: PhotoDraftField(
           draft: _photos,
           enabled: !_busy,
@@ -335,14 +401,14 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         ),
       ),
       FormBlock(
-        title: 'Категория',
+        title: t('Категория', 'Категория'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             for (final g in data.groups) ...[
               Padding(
                 padding: const EdgeInsets.only(top: 4, bottom: 8),
-                child: Text(g.nameRu, style: ts(14, w: 600, color: C.muted)),
+                child: Text(g.name, style: ts(14, w: 600, color: C.muted)),
               ),
               Wrap(
                 spacing: 8,
@@ -350,7 +416,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 children: [
                   for (final c in data.categories.where((c) => c.groupId == g.id))
                     PickChip(
-                      label: c.nameRu,
+                      label: c.name,
                       icon: c.icon,
                       selected: _d.categoryId == c.id,
                       onTap: () => setState(() {
@@ -388,7 +454,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                 child: Text(
                   label,
                   textAlign: TextAlign.center,
-                  style: ts(14, w: 600, color: _d.budgetKind == k ? C.white : C.ink),
+                  style: ts(14, w: 600, color: _d.budgetKind == k ? C.onInk : C.ink),
                 ),
               ),
             ),
@@ -406,50 +472,100 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
         );
     return [
       FormBlock(
-        title: 'Район',
-        subtitle: 'Точный адрес не публикуется. Его вы скажете выбранному мастеру сами',
-        child: Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final d in data.districts)
-              PickChip(
-                label: d.nameRu,
-                selected: _d.districtId == d.id,
-                onTap: () => setState(() {
-                  _d.districtId = d.id;
+        title: t('Город или село', 'Шаар же айыл'),
+        subtitle: t('Заказ увидят мастера, которые сюда выезжают. Точный адрес не публикуется',
+            'Буйрутманы бул жерге бара турган усталар көрөт. Так дарек жарыяланбайт'),
+        child: Builder(builder: (context) {
+          final place = _d.districtId == null ? null : placeById(_d.districtId!);
+          final tile = Tap(
+            color: C.white,
+            border: Border.all(color: place == null ? C.line : C.brand, width: place == null ? 1 : 1.5),
+            radius: 16,
+            minHeight: 58,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            semanticLabel: t('Город или село', 'Шаар же айыл'),
+            onTap: () async {
+              final picked = await pickPlace(context, current: _d.districtId);
+              if (picked != null && mounted) {
+                setState(() {
+                  _d.districtId = picked;
                   _errors = const [];
-                }),
+                });
+              }
+            },
+            child: Row(
+              children: [
+                Ic('pin', size: 20, color: place == null ? C.muted : C.brand),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    place == null ? t('Выбрать', 'Тандоо') : placeFullName(place),
+                    style: ts(15.5, w: place == null ? 400 : 600, color: place == null ? C.muted : C.ink),
+                  ),
+                ),
+                Ic('chevRight', size: 20, color: C.muted),
+              ],
+            ),
+          );
+          if (place == null || place.lat == null) return tile;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              tile,
+              const SizedBox(height: 10),
+              KgMap(
+                key: ValueKey(place.id),
+                height: 150,
+                interactive: false,
+                bounds: boundsOf([place]),
+                stateOf: (p) => p.id == place.id ? MarkState.selected : MarkState.none,
               ),
-          ],
-        ),
+            ],
+          );
+        }),
       ),
       FormBlock(
-        title: 'Бюджет',
-        subtitle: 'Если не знаете, сколько стоит, выберите «Предложите цену»',
+        title: t('Точка на карте', 'Картадагы чекит'),
+        subtitle: t('По желанию. Точку увидит только мастер, которого вы выберете, — как и ваш номер',
+            'Каалооңуз боюнча. Чекитти сиз тандаган уста гана көрөт — номериңиз сыяктуу эле'),
+        child: _point == null
+            ? SecondaryButton(label: t('Указать на карте', 'Картадан көрсөтүү'), icon: 'pin', onTap: _editPoint)
+            : Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  PointMap(point: _point!, height: 150, showOpen: false),
+                  const SizedBox(height: 10),
+                  SecondaryButton(label: t('Изменить точку', 'Чекитти өзгөртүү'), icon: 'edit', onTap: _editPoint),
+                ],
+              ),
+      ),
+      FormBlock(
+        title: t('Бюджет', 'Бюджет'),
+        subtitle: t('Если не знаете, сколько стоит, выберите «Предложите цену»',
+            'Канча турарын билбесеңиз, «Баа сунуштаңыз» дегенди тандаңыз'),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
               children: [
-                kind(BudgetKind.offer, 'Предложите цену'),
+                kind(BudgetKind.offer, t('Предложите цену', 'Баа сунуштаңыз')),
                 const SizedBox(width: 8),
-                kind(BudgetKind.fixed, 'Точная сумма'),
+                kind(BudgetKind.fixed, t('Точная сумма', 'Так сумма')),
                 const SizedBox(width: 8),
-                kind(BudgetKind.range, 'От и до'),
+                kind(BudgetKind.range, t('От и до', 'Аралык')),
               ],
             ),
             if (_d.budgetKind == BudgetKind.fixed) ...[
               const SizedBox(height: 12),
-              amount(_min, 'Сумма, сом'),
+              amount(_min, t('Сумма, сом', 'Сумма, сом')),
             ],
             if (_d.budgetKind == BudgetKind.range) ...[
               const SizedBox(height: 12),
               Row(
                 children: [
-                  Expanded(child: amount(_min, 'От, сом')),
+                  Expanded(child: amount(_min, t('От, сом', 'Эң аз, сом'))),
                   const SizedBox(width: 10),
-                  Expanded(child: amount(_max, 'До, сом')),
+                  Expanded(child: amount(_max, t('До, сом', 'Эң көп, сом'))),
                 ],
               ),
             ],
@@ -459,11 +575,13 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         value: _d.isUrgent,
-        activeThumbColor: C.white,
+        activeThumbColor: C.pure,
         activeTrackColor: C.orange,
         onChanged: (v) => setState(() => _d.isUrgent = v),
-        title: Text('Срочно', style: ts(16, w: 600)),
-        subtitle: Text('Нужно сегодня или завтра. Мастера увидят пометку', style: ts(13.5, color: C.muted)),
+        title: Text(t('Срочно', 'Шашылыш'), style: ts(16, w: 600)),
+        subtitle: Text(
+            t('Нужно сегодня или завтра. Мастера увидят пометку', 'Бүгүн же эртең керек. Усталар белгини көрүшөт'),
+            style: ts(13.5, color: C.muted)),
       ),
       const SizedBox(height: 16),
     ];
@@ -477,12 +595,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
     return [
       Container(
         padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: C.glass,
-          borderRadius: BorderRadius.circular(cardRadius),
-          border: glassBorder,
-          boxShadow: softShadow,
-        ),
+        decoration: smoothDecoration(radius: cardRadius, color: C.glass, border: glassBorder, shadows: softShadow),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -490,7 +603,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
               children: [
                 Ic(c?.icon ?? 'tool', size: 20),
                 const SizedBox(width: 8),
-                Expanded(child: Text(c?.nameRu ?? '', style: ts(15, w: 600))),
+                Expanded(child: Text(c?.name ?? '', style: ts(15, w: 600))),
                 if (_d.isUrgent) const UrgentTag(),
               ],
             ),
@@ -504,7 +617,7 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
                   scrollDirection: Axis.horizontal,
                   itemCount: _photos.photos.length,
                   separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) => ClipRRect(
+                  itemBuilder: (_, i) => ClipRSuperellipse(
                     borderRadius: BorderRadius.circular(10),
                     child: SizedBox(width: 64, child: WorkPhotoThumb(photo: _photos.photos[i], icon: 'camera')),
                   ),
@@ -514,23 +627,30 @@ class _OrderFormScreenState extends State<OrderFormScreen> {
             const SizedBox(height: 12),
             const DashedDivider(),
             const SizedBox(height: 12),
-            _Row(label: 'Район', value: district?.nameRu ?? ''),
-            _Row(label: 'Бюджет', value: formatBudget(_d.budget)),
+            _Row(label: t('Где', 'Кайда'), value: district == null ? '' : placeFullName(district)),
+            _Row(
+              label: t('Точка', 'Чекит'),
+              value: _point == null ? t('не указана', 'көрсөтүлгөн жок') : t('указана на карте', 'картада көрсөтүлдү'),
+            ),
+            _Row(label: t('Бюджет', 'Бюджет'), value: formatBudget(_d.budget)),
           ],
         ),
       ),
       const SizedBox(height: 12),
       Row(
         children: [
-          SecondaryButton(label: 'Изменить текст', onTap: _busy ? null : () => _go(0)),
+          SecondaryButton(label: t('Изменить текст', 'Текстти өзгөртүү'), onTap: _busy ? null : () => _go(0)),
           const SizedBox(width: 8),
-          Expanded(child: SecondaryButton(label: 'Район и бюджет', onTap: _busy ? null : () => _go(1))),
+          Expanded(
+              child:
+                  SecondaryButton(label: t('Место и бюджет', 'Жер жана бюджет'), onTap: _busy ? null : () => _go(1))),
         ],
       ),
       const SizedBox(height: 20),
-      const _Note(
+      _Note(
         icon: 'shield',
-        text: 'Ваш номер мастера не увидят. Он откроется только тому, кого вы выберете исполнителем.',
+        text: t('Ваш номер мастера не увидят. Он откроется только тому, кого вы выберете исполнителем.',
+            'Номериңизди усталар көрбөйт. Ал аткаруучу катары тандаган адамыңызга гана ачылат.'),
       ),
       const SizedBox(height: 16),
     ];
@@ -568,7 +688,7 @@ class _Note extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(14)),
+      decoration: smoothDecoration(radius: 14, color: C.inkTint),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

@@ -1,5 +1,7 @@
 // Номер телефона и проверка анкеты мастера. Чистая логика, тесты в test/profile_logic_test.dart.
 
+import 'l10n.dart';
+import 'geo.dart';
 import 'models.dart';
 
 /// Приводит кыргызстанский номер к виду +996XXXXXXXXX. Если номер не похож на наш, вернёт null.
@@ -28,9 +30,9 @@ String formatKgPhone(String phone) {
 /// Имя или фамилия: 1–60 символов, хотя бы одна буква. null — всё в порядке.
 String? validatePersonName(String value, {required String field, bool required = true}) {
   final v = value.trim();
-  if (v.isEmpty) return required ? 'Укажите $field' : null;
-  if (v.length > 60) return 'Слишком длинно';
-  if (!RegExp(r'\p{L}', unicode: true).hasMatch(v)) return 'Нужны буквы';
+  if (v.isEmpty) return required ? t('Укажите $field', '$field жазыңыз') : null;
+  if (v.length > 60) return t('Слишком длинно', 'Өтө узун');
+  if (!RegExp(r'\p{L}', unicode: true).hasMatch(v)) return t('Нужны буквы', 'Тамгалар керек');
   return null;
 }
 
@@ -40,20 +42,19 @@ class ExecutorDraft {
     this.kind = ExecutorKind.master,
     this.brigadeSize,
     Set<int>? categoryIds,
-    Set<int>? districtIds,
+    this.area = const Area(),
     this.experienceYears,
     this.about = '',
     List<PriceFrom>? prices,
     this.isActive = true,
   })  : categoryIds = categoryIds ?? {},
-        districtIds = districtIds ?? {},
         prices = prices ?? [];
 
   factory ExecutorDraft.from(Executor e) => ExecutorDraft(
         kind: e.kind,
         brigadeSize: e.brigadeSize,
         categoryIds: e.categoryIds.toSet(),
-        districtIds: e.districtIds.toSet(),
+        area: Area.of(e),
         experienceYears: e.experienceYears,
         about: e.about,
         prices: List.of(e.prices),
@@ -63,7 +64,9 @@ class ExecutorDraft {
   ExecutorKind kind;
   int? brigadeSize;
   Set<int> categoryIds;
-  Set<int> districtIds;
+
+  /// Где работает: вся страна, области, города.
+  Area area;
   int? experienceYears;
   String about;
   List<PriceFrom> prices;
@@ -73,7 +76,7 @@ class ExecutorDraft {
         'kind': kind.name,
         'brigade_size': kind == ExecutorKind.brigade ? brigadeSize : null,
         'category_ids': categoryIds.toList()..sort(),
-        'district_ids': districtIds.toList()..sort(),
+        ...area.toJson(),
         'experience_years': experienceYears,
         'about': about.trim(),
         'prices': [
@@ -89,25 +92,29 @@ const maxAbout = 1000;
 /// Ошибки анкеты, понятные человеку. Пустой список — можно сохранять.
 List<String> validateExecutorDraft(ExecutorDraft d) {
   final errors = <String>[];
-  if (d.categoryIds.isEmpty) errors.add('Выберите хотя бы одну специальность');
-  if (d.districtIds.isEmpty) errors.add('Выберите хотя бы один район');
+  if (d.categoryIds.isEmpty) errors.add(t('Выберите хотя бы одну специальность', 'Жок дегенде бир адистик тандаңыз'));
+  if (d.area.isEmpty) errors.add(t('Выберите, где вы работаете', 'Кайда иштээриңизди тандаңыз'));
   if (d.kind == ExecutorKind.brigade) {
     final s = d.brigadeSize;
-    if (s == null || s < 2 || s > 100) errors.add('Укажите, сколько человек в бригаде: от 2 до 100');
+    if (s == null || s < 2 || s > 100)
+      errors.add(t('Укажите, сколько человек в бригаде: от 2 до 100',
+          'Бригадада канча адам бар экенин жазыңыз: 2ден 100гө чейин'));
   }
   final exp = d.experienceYears;
-  if (exp != null && (exp < 0 || exp > 70)) errors.add('Опыт — от 0 до 70 лет');
-  if (d.about.trim().length > maxAbout) errors.add('Рассказ о себе — не длиннее $maxAbout символов');
-  if (d.prices.length > maxPrices) errors.add('Не больше $maxPrices цен');
+  if (exp != null && (exp < 0 || exp > 70)) errors.add(t('Опыт — от 0 до 70 лет', 'Тажрыйба — 0дөн 70 жылга чейин'));
+  if (d.about.trim().length > maxAbout)
+    errors.add(
+        t('Рассказ о себе — не длиннее $maxAbout символов', 'Өзүңүз жөнүндө — $maxAbout белгиден ашпасын болбосун'));
+  if (d.prices.length > maxPrices) errors.add(t('Не больше $maxPrices цен', 'Эң көп $maxPrices баа'));
   for (final p in d.prices) {
     if (p.title.trim().isEmpty) {
-      errors.add('У каждой цены должно быть название работы');
+      errors.add(t('У каждой цены должно быть название работы', 'Ар бир баанын иш аталышы болушу керек'));
       break;
     }
   }
   for (final p in d.prices) {
     if (p.amountSom <= 0) {
-      errors.add('Цена должна быть больше нуля');
+      errors.add(t('Цена должна быть больше нуля', 'Баа нөлдөн көп болушу керек'));
       break;
     }
   }

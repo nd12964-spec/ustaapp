@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:usta/geo.dart';
 import 'package:usta/backend.dart';
 import 'package:usta/demo_backend.dart';
 import 'package:usta/models.dart';
@@ -83,7 +84,8 @@ void main() {
 
     test('напоминание «Работа выполнена?» через 3 дня после выбора', () {
       final now = DateTime(2026, 12, 10);
-      final o = _order(1, status: OrderStatus.assigned, selected: 'x', selectedAt: now.subtract(const Duration(days: 2)));
+      final o =
+          _order(1, status: OrderStatus.assigned, selected: 'x', selectedAt: now.subtract(const Duration(days: 2)));
       expect(needsCloseReminder(o, now), isFalse);
       expect(needsCloseReminder(o, now.add(const Duration(days: 1))), isTrue);
       expect(needsCloseReminder(_order(1), now), isFalse);
@@ -143,7 +145,7 @@ void main() {
       b.orders.delay = const Duration(seconds: 1);
       await b.auth.verifyCode('+996555123456', '123456');
       expect(await b.responses.feed(), isEmpty); // без анкеты ленты нет
-      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, districtIds: {5}));
+      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, area: const Area(cities: {1})));
 
       final feed = await b.responses.feed();
       expect(feed, isNotEmpty);
@@ -169,7 +171,7 @@ void main() {
       final b = DemoBackend();
       b.orders.delay = const Duration(hours: 1); // заказчик не успеет выбрать
       await b.auth.verifyCode('+996555123456', '123456');
-      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, districtIds: {5}));
+      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, area: const Area(cities: {1})));
       final id = (await b.responses.feed()).first.order.id;
       await b.responses.send(ResponseDraft(orderId: id, price: 900, message: 'Могу сегодня'));
       await b.responses.withdraw(id);

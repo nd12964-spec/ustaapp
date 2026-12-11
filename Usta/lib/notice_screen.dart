@@ -4,18 +4,24 @@
 import 'package:flutter/material.dart';
 
 import 'auth_screens.dart';
+import 'chat_screens.dart';
 import 'backend.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'models.dart';
 import 'order_logic.dart';
 import 'order_screen.dart';
 import 'response_screens.dart';
+import 'review_screens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
 /// Колокольчик на главной: красная точка с числом непрочитанных.
 class NoticeBell extends StatelessWidget {
-  const NoticeBell({super.key});
+  const NoticeBell({super.key, this.onWave = false});
+
+  /// Колокольчик лежит на «волне» главной: полупрозрачный.
+  final bool onWave;
 
   @override
   Widget build(BuildContext context) {
@@ -24,10 +30,11 @@ class NoticeBell extends StatelessWidget {
       builder: (context, _, __) {
         final n = unreadNotices;
         return Tap(
-          color: C.white,
+          color: onWave ? palette.waveGlass : C.white,
           radius: 16,
-          border: Border.all(color: C.line),
-          semanticLabel: n == 0 ? 'Уведомления' : 'Уведомления, новых: $n',
+          border: Border.all(color: onWave ? palette.waveGlassEdge : C.line),
+          semanticLabel:
+              n == 0 ? t('Уведомления', 'Эскертмелер') : t('Уведомления, новых: $n', 'Эскертмелер, жаңы: $n'),
           onTap: () => openNotices(context),
           child: SizedBox(
             width: 48,
@@ -35,7 +42,7 @@ class NoticeBell extends StatelessWidget {
             child: Stack(
               clipBehavior: Clip.none,
               children: [
-                const Center(child: Ic('bell', size: 22)),
+                Center(child: Ic('bell', size: 22, color: onWave ? palette.waveInk : C.ink)),
                 if (n > 0)
                   Positioned(
                     right: 6,
@@ -44,13 +51,10 @@ class NoticeBell extends StatelessWidget {
                       constraints: const BoxConstraints(minWidth: 18),
                       height: 18,
                       padding: const EdgeInsets.symmetric(horizontal: 5),
-                      decoration: BoxDecoration(
-                        color: C.orange,
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: C.white, width: 1.5),
-                      ),
+                      decoration:
+                          smoothDecoration(radius: 999, color: C.badge, border: Border.all(color: C.pure, width: 1.5)),
                       child: Center(
-                        child: Text(n > 9 ? '9+' : '$n', style: ts(10.5, w: 700, color: C.white)),
+                        child: Text(n > 9 ? '9+' : '$n', style: ts(10.5, w: 700, color: C.pure)),
                       ),
                     ),
                   ),
@@ -65,13 +69,24 @@ class NoticeBell extends StatelessWidget {
 
 Future<void> openNotices(BuildContext context) async {
   final nav = Navigator.of(context);
-  final ok = await ensureSignedIn(context, reason: 'Уведомления о заказах и откликах видны после входа.');
+  final ok = await ensureSignedIn(context,
+      reason: t('Уведомления о заказах и откликах видны после входа.',
+          'Буйрутмалар жана сунуштар тууралуу эскертмелер киргенден кийин көрүнөт.'));
   if (!ok || !nav.mounted) return;
   nav.push(MaterialPageRoute<void>(builder: (_) => const NoticesScreen()));
 }
 
 /// Открыть то, о чём уведомление: свой заказ или заказ глазами мастера.
 Future<void> openNoticeTarget(BuildContext context, Notice n) async {
+  if (n.kind == NoticeKind.newMessage && n.orderId != null) {
+    await openChat(context, n.orderId!);
+    return;
+  }
+  if (n.kind == NoticeKind.newReview) {
+    await refreshMyExecutor();
+    if (context.mounted) openMyReviews(context);
+    return;
+  }
   final id = n.orderId;
   if (id == null) return;
   if (n.isAboutMyOrder) {
@@ -97,10 +112,17 @@ class _NoticesScreenState extends State<NoticesScreen> {
   @override
   void initState() {
     super.initState();
-    _fresh = {for (final n in myNotices.value ?? const <Notice>[]) if (!n.isRead) n.id};
+    _fresh = {
+      for (final n in myNotices.value ?? const <Notice>[])
+        if (!n.isRead) n.id
+    };
     refreshNotices().then((_) {
       if (!mounted) return;
-      setState(() => _fresh = {..._fresh, for (final n in myNotices.value ?? const <Notice>[]) if (!n.isRead) n.id});
+      setState(() => _fresh = {
+            ..._fresh,
+            for (final n in myNotices.value ?? const <Notice>[])
+              if (!n.isRead) n.id
+          });
       markNoticesRead();
     });
   }
@@ -108,13 +130,16 @@ class _NoticesScreenState extends State<NoticesScreen> {
   @override
   Widget build(BuildContext context) {
     return PaperPage(
-      title: 'Уведомления',
+      title: t('Уведомления', 'Эскертмелер'),
       child: ValueListenableBuilder<List<Notice>?>(
         valueListenable: myNotices,
         builder: (context, list, _) {
-          if (list == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+          if (list == null) return Center(child: CircularProgressIndicator(color: C.ink));
           // Пришло новое, пока экран открыт: показать выделенным и отметить прочитанным.
-          final arrived = {for (final n in list) if (!n.isRead) n.id}.difference(_fresh);
+          final arrived = {
+            for (final n in list)
+              if (!n.isRead) n.id
+          }.difference(_fresh);
           if (arrived.isNotEmpty) {
             _fresh = {..._fresh, ...arrived};
             WidgetsBinding.instance.addPostFrameCallback((_) => markNoticesRead());
@@ -130,12 +155,13 @@ class _NoticesScreenState extends State<NoticesScreen> {
                     padding: const EdgeInsets.symmetric(vertical: 40),
                     child: Column(
                       children: [
-                        const Ic('bell', size: 40, color: C.muted),
+                        Ic('bell', size: 40, color: C.muted),
                         const SizedBox(height: 12),
-                        Text('Уведомлений пока нет', style: ts(17, w: 600)),
+                        Text(t('Уведомлений пока нет', 'Азырынча эскертме жок'), style: ts(17, w: 600)),
                         const SizedBox(height: 6),
                         Text(
-                          'Здесь появятся отклики на ваши заказы, а мастерам — новые заказы по их специальностям.',
+                          t('Здесь появятся отклики на ваши заказы, а мастерам — новые заказы по их специальностям.',
+                              'Бул жерде буйрутмаларыңызга сунуштар, ал эми усталарга адистиги боюнча жаңы буйрутмалар пайда болот.'),
                           style: ts(14, color: C.muted, h: 1.4),
                           textAlign: TextAlign.center,
                         ),
@@ -168,12 +194,14 @@ class _NoticeTile extends StatelessWidget {
         NoticeKind.selected => 'check',
         NoticeKind.notSelected => 'user',
         NoticeKind.closeReminder => 'clock',
+        NoticeKind.newReview => 'star',
+        NoticeKind.newMessage => 'chat',
       };
 
   @override
   Widget build(BuildContext context) {
     final n = notice;
-    final good = n.kind == NoticeKind.selected || n.kind == NoticeKind.newResponse;
+    final good = n.kind == NoticeKind.selected || n.kind == NoticeKind.newResponse || n.kind == NoticeKind.newReview;
     return Tap(
       color: fresh ? C.white : C.glass,
       radius: 18,
@@ -186,10 +214,7 @@ class _NoticeTile extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(
-              color: good ? C.greenTint : C.inkTint,
-              borderRadius: BorderRadius.circular(12),
-            ),
+            decoration: smoothDecoration(radius: 12, color: good ? C.greenTint : C.inkTint),
             child: Center(child: Ic(_icon(n.kind), size: 20, color: good ? C.greenText : C.ink)),
           ),
           const SizedBox(width: 12),

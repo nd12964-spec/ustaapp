@@ -5,12 +5,17 @@ import 'package:flutter/services.dart';
 
 import 'backend.dart';
 import 'catalog_logic.dart';
+import 'geo.dart';
 import 'icons.dart';
+import 'l10n.dart';
 import 'listing_logic.dart';
+import 'mascot.dart';
 import 'models.dart';
 import 'order_form.dart';
 import 'order_logic.dart';
 import 'photos.dart';
+import 'place_picker.dart';
+import 'review_screens.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -32,18 +37,13 @@ class CatalogData {
       ];
 
   WorkCategory? category(int id) => categories.where((c) => c.id == id).firstOrNull;
-  District? district(int id) => districts.where((d) => d.id == id).firstOrNull;
+  District? district(int id) => placeById(id);
 
-  String districtNames(Executor e, {int? limit}) {
-    final names = [for (final id in e.districtIds) district(id)?.nameRu].whereType<String>().toList();
-    if (limit != null && names.length > limit) {
-      return '${names.take(limit).join(', ')} и ещё ${names.length - limit}';
-    }
-    return names.join(', ');
-  }
+  /// Где работает исполнитель: «Весь Кыргызстан», «Чуйская область, Бишкек и ещё 2».
+  String districtNames(Executor e, {int? limit}) => Area.of(e).label(limit: limit);
 
   String categoryNames(Executor e) =>
-      [for (final id in e.categoryIds) category(id)?.nameRu].whereType<String>().join(', ');
+      [for (final id in e.categoryIds) category(id)?.name].whereType<String>().join(', ');
 
   String iconFor(Executor e) => e.categoryIds.isEmpty ? 'user' : (category(e.categoryIds.first)?.icon ?? 'user');
 }
@@ -83,11 +83,14 @@ Future<CatalogData> cachedCatalog() {
 
 bool _cacheListening = false;
 
-String _mastersCount(int n) => '$n ${plural(n, 'исполнитель', 'исполнителя', 'исполнителей')}';
+String _mastersCount(int n) =>
+    '$n ${plural(n, t('исполнитель', 'аткаруучу'), t('исполнителя', 'аткаруучу'), t('исполнителей', 'аткаруучу'))}';
 
 String _kindLine(Executor e) => switch (e.kind) {
-      ExecutorKind.brigade => e.brigadeSize != null ? 'Бригада из ${e.brigadeSize}' : 'Бригада',
-      ExecutorKind.master => 'Мастер',
+      ExecutorKind.brigade => e.brigadeSize != null
+          ? t('Бригада из ${e.brigadeSize}', '${e.brigadeSize} кишилик бригада')
+          : t('Бригада', 'Бригада'),
+      ExecutorKind.master => t('Мастер', 'Уста'),
     };
 
 void _openList(BuildContext context, CatalogData data, CatalogFilter filter, String title) {
@@ -101,8 +104,8 @@ void openExecutor(BuildContext context, CatalogData data, Executor e) {
 }
 
 /// Фон экранов: бумага с чертёжной сеткой.
-class _Paper extends StatelessWidget {
-  const _Paper({required this.child});
+class PaperScaffold extends StatelessWidget {
+  const PaperScaffold({required this.child});
 
   final Widget child;
 
@@ -155,81 +158,22 @@ class _CatalogScreenState extends State<CatalogScreen> {
       builder: (context, snap) {
         if (snap.hasError) return _LoadError(onRetry: _retry);
         final data = snap.data;
-        if (data == null) return const Center(child: CircularProgressIndicator(color: C.ink));
+        if (data == null) return Center(child: CircularProgressIndicator(color: C.ink));
         return _CatalogBody(data: data);
       },
     );
   }
 }
 
-/// Категории на главной: до шести, где больше всего мастеров. Остальные — по «Все».
-class HomeCategories extends StatefulWidget {
-  const HomeCategories({super.key});
-
-  @override
-  State<HomeCategories> createState() => _HomeCategoriesState();
-}
-
-class _HomeCategoriesState extends State<HomeCategories> {
-  late Future<CatalogData> _future = loadCatalog();
-
-  @override
-  void initState() {
-    super.initState();
-    catalogRevision.addListener(_retry);
-  }
-
-  @override
-  void dispose() {
-    catalogRevision.removeListener(_retry);
-    super.dispose();
-  }
-
-  void _retry() => setState(() {
-        _future = loadCatalog();
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<CatalogData>(
-      future: _future,
-      builder: (context, snap) {
-        if (snap.hasError) {
-          return SecondaryButton(label: 'Не загрузилось. Повторить', onTap: _retry);
-        }
-        final data = snap.data;
-        if (data == null) {
-          return const SizedBox(height: 120, child: Center(child: CircularProgressIndicator(color: C.ink)));
-        }
-        // При равном числе мастеров — порядок из справочника.
-        final order = <int, int>{};
-        for (final g in data.groups) {
-          for (final c in data.categories.where((c) => c.groupId == g.id)) {
-            order[c.id] = order.length;
-          }
-        }
-        final top = [...visibleCategories(data.categories, data.executors)]..sort((a, b) {
-            final byCount = b.$2.compareTo(a.$2);
-            return byCount != 0 ? byCount : (order[a.$1.id] ?? 0).compareTo(order[b.$1.id] ?? 0);
-          });
-        if (top.isEmpty) return Text('Мастера скоро появятся', style: ts(15, color: C.muted));
-        return Column(
-          children: [
-            for (final (c, n) in top.take(6)) ...[
-              _RowTile(
-                icon: c.icon,
-                title: c.nameRu,
-                trailing: '$n',
-                onTap: () => _openList(context, data, CatalogFilter(categoryId: c.id), c.nameRu),
-              ),
-              const SizedBox(height: 8),
-            ],
-          ],
-        );
-      },
-    );
-  }
-}
+/// Цвета плиток услуг: фирменный синий, акцент, бирюзовый, фиолетовый, тёмный.
+/// Все достаточно тёмные, чтобы белый текст читался (APCA Lc 75+, см. test/contrast_test.dart).
+const tileGradients = [
+  [Color(0xFF1A73A0), Color(0xFF004E72)],
+  [Color(0xFFCE4C26), Color(0xFFA93A18)],
+  [Color(0xFF24866C), Color(0xFF136F56)],
+  [Color(0xFF7969CC), Color(0xFF5B48D6)],
+  [Color(0xFF2A5F75), Color(0xFF092634)],
+];
 
 class _LoadError extends StatelessWidget {
   const _LoadError({required this.onRetry});
@@ -244,13 +188,16 @@ class _LoadError extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Ic('globe', size: 40, color: C.muted),
+            const _MascotThink(),
+            Ic('globe', size: 40, color: C.muted),
             const SizedBox(height: 12),
-            Text('Не удалось загрузить мастеров', style: ts(17, w: 600), textAlign: TextAlign.center),
+            Text(t('Не удалось загрузить мастеров', 'Усталарды жүктөй алган жокпуз'),
+                style: ts(17, w: 600), textAlign: TextAlign.center),
             const SizedBox(height: 6),
-            Text('Проверьте интернет и попробуйте ещё раз', style: ts(14, color: C.muted), textAlign: TextAlign.center),
+            Text(t('Проверьте интернет и попробуйте ещё раз', 'Интернетти текшерип, кайра аракет кылыңыз'),
+                style: ts(14, color: C.muted), textAlign: TextAlign.center),
             const SizedBox(height: 16),
-            PrimaryButton(label: 'Повторить', onTap: onRetry),
+            PrimaryButton(label: t('Повторить', 'Кайталоо'), onTap: onRetry),
           ],
         ),
       ),
@@ -272,11 +219,11 @@ class _CatalogBody extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 12, 20, 48),
       children: [
-        Semantics(header: true, child: Text('Мастера', style: ts(26, w: 700, h: 1.2, ls: -0.5))),
+        Semantics(header: true, child: Text(t('Мастера', 'Усталар'), style: ts(26, w: 700, h: 1.2, ls: -0.5))),
         const SizedBox(height: 2),
         Text(
           [
-            'Бишкек',
+            t('Бишкек', 'Бишкек'),
             _mastersCount(activeCount),
             if (listingCount > 0) listingsCount(listingCount),
           ].join(' · '),
@@ -284,39 +231,40 @@ class _CatalogBody extends StatelessWidget {
         ),
         const SizedBox(height: 14),
         _SearchField(
-          onSubmit: (q) => _openList(context, data, CatalogFilter(query: q), 'Поиск'),
+          onSubmit: (q) => _openList(context, data, CatalogFilter(query: q), t('Поиск', 'Издөө')),
         ),
         const SizedBox(height: 12),
         ListenableBuilder(
           listenable: favorites,
           builder: (context, _) {
             final n = favorites.ids.length;
-            return _RowTile(
+            return RowTile(
               icon: 'heart',
-              title: 'Избранные',
-              trailing: n == 0 ? 'пока пусто' : '$n',
-              onTap: () => _openList(context, data, const CatalogFilter(favoritesOnly: true), 'Избранные'),
+              title: t('Избранные', 'Тандалмалар'),
+              trailing: n == 0 ? t('пока пусто', 'азырынча бош') : '$n',
+              onTap: () =>
+                  _openList(context, data, const CatalogFilter(favoritesOnly: true), t('Избранные', 'Тандалмалар')),
             );
           },
         ),
         const SizedBox(height: 8),
-        _RowTile(
+        RowTile(
           icon: 'user',
-          title: 'Все мастера и бригады',
+          title: t('Все мастера и бригады', 'Бардык усталар жана бригадалар'),
           trailing: '$activeCount',
-          onTap: () => _openList(context, data, const CatalogFilter(), 'Все мастера'),
+          onTap: () => _openList(context, data, const CatalogFilter(), t('Все мастера', 'Бардык усталар')),
         ),
         for (final g in data.groups) ...[
           if (visible.any((v) => v.$1.groupId == g.id)) ...[
             const SizedBox(height: 26),
-            Semantics(header: true, child: Text(g.nameRu, style: ts(20, w: 600, ls: -0.2))),
+            Semantics(header: true, child: Text(g.name, style: ts(20, w: 600, ls: -0.2))),
             const SizedBox(height: 10),
             for (final (c, n) in visible.where((v) => v.$1.groupId == g.id)) ...[
-              _RowTile(
+              RowTile(
                 icon: c.icon,
-                title: c.nameRu,
+                title: c.name,
                 trailing: '$n',
-                onTap: () => _openList(context, data, CatalogFilter(categoryId: c.id), c.nameRu),
+                onTap: () => _openList(context, data, CatalogFilter(categoryId: c.id), c.name),
               ),
               const SizedBox(height: 8),
             ],
@@ -350,11 +298,7 @@ class _SearchFieldState extends State<_SearchField> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      decoration: BoxDecoration(
-        color: C.white,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: C.line),
-      ),
+      decoration: smoothDecoration(radius: 16, color: C.white, border: Border.all(color: C.line)),
       child: TextField(
         controller: _c,
         textInputAction: TextInputAction.search,
@@ -367,16 +311,16 @@ class _SearchFieldState extends State<_SearchField> {
           if (v.trim().isNotEmpty || widget.onChanged != null) widget.onSubmit(v.trim());
         },
         decoration: InputDecoration(
-          hintText: 'Например: плитка, электрик, забор',
+          hintText: t('Например: плитка, электрик, забор', 'Мисалы: плитка, электрик, тосмо'),
           hintStyle: ts(16, color: C.muted),
           border: InputBorder.none,
           contentPadding: const EdgeInsets.symmetric(vertical: 15),
-          prefixIcon: const Padding(padding: EdgeInsets.all(14), child: Ic('search', size: 20, color: C.muted)),
+          prefixIcon: Padding(padding: EdgeInsets.all(14), child: Ic('search', size: 20, color: C.muted)),
           suffixIcon: _c.text.isEmpty
               ? null
               : IconButton(
-                  tooltip: 'Очистить',
-                  icon: const Ic('close', size: 18, color: C.muted),
+                  tooltip: t('Очистить', 'Тазалоо'),
+                  icon: Ic('close', size: 18, color: C.muted),
                   onPressed: () {
                     _c.clear();
                     setState(() {});
@@ -389,8 +333,8 @@ class _SearchFieldState extends State<_SearchField> {
   }
 }
 
-class _RowTile extends StatelessWidget {
-  const _RowTile({required this.icon, required this.title, required this.onTap, this.trailing});
+class RowTile extends StatelessWidget {
+  const RowTile({required this.icon, required this.title, required this.onTap, this.trailing});
 
   final String icon;
   final String title;
@@ -413,14 +357,14 @@ class _RowTile extends StatelessWidget {
           Container(
             width: 40,
             height: 40,
-            decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(12)),
+            decoration: smoothDecoration(radius: 12, color: C.inkTint),
             child: Center(child: Ic(icon, size: 22)),
           ),
           const SizedBox(width: 12),
           Expanded(child: Text(title, style: ts(16, w: 500))),
           if (t != null) Text(t, style: ts(14, color: C.muted)),
           const SizedBox(width: 4),
-          const Ic('chevRight', size: 18, color: C.muted),
+          Ic('chevRight', size: 18, color: C.muted),
         ],
       ),
     );
@@ -451,17 +395,18 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
   void _set(CatalogFilter f) => setState(() => _f = f);
 
   Future<void> _pickPrice() async {
-    const options = <(String, int?)>[
-      ('Любая', null),
-      ('до 500 сом', 500),
-      ('до 1 000 сом', 1000),
-      ('до 3 000 сом', 3000),
-      ('до 10 000 сом', 10000),
-      ('до 50 000 сом', 50000),
+    final options = <(String, int?)>[
+      (t('Любая', 'Каалаган'), null),
+      (t('до 500 сом', '500 сомго чейин'), 500),
+      (t('до 1 000 сом', '1 000 сомго чейин'), 1000),
+      (t('до 3 000 сом', '3 000 сомго чейин'), 3000),
+      (t('до 10 000 сом', '10 000 сомго чейин'), 10000),
+      (t('до 50 000 сом', '50 000 сомго чейин'), 50000),
     ];
     final picked = await _sheet(
-      title: 'Цена «от»',
-      subtitle: 'Объявления с договорной ценой в этот фильтр не попадают',
+      title: t('Цена «от»', 'Баштапкы баа'),
+      subtitle:
+          t('Объявления с договорной ценой в этот фильтр не попадают', 'Келишим баадагы жарыялар бул фильтрге кирбейт'),
       labels: [for (final o in options) o.$1],
       selected: options.indexWhere((o) => o.$2 == _maxPrice),
     );
@@ -471,8 +416,9 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
   Future<void> _pickSort() async {
     const values = ListingSort.values;
     final picked = await _sheet(
-      title: 'Порядок',
-      subtitle: '«Лучшие»: сначала проверенные, потом по рейтингу, с фото выше',
+      title: t('Порядок', 'Иреттөө'),
+      subtitle: t('«Лучшие»: сначала проверенные, потом по рейтингу, с фото выше',
+          '«Адегенде мыктылары»: алгач текшерилгендер, анан рейтинг боюнча, сүрөттүүлөр жогору'),
       labels: [for (final v in values) listingSortLabels[v]!],
       selected: values.indexOf(_sort),
     );
@@ -512,34 +458,17 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
   }
 
   Future<void> _pickDistrict() async {
-    final picked = await showModalBottomSheet<int>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      backgroundColor: C.white,
-      builder: (ctx) => SafeArea(
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.7),
-          child: ListView(
-            shrinkWrap: true,
-            padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-            children: [
-              Text('Район', style: ts(20, w: 700)),
-              const SizedBox(height: 8),
-              _ChoiceRow(label: 'Любой район', selected: _f.districtId == null, onTap: () => Navigator.pop(ctx, 0)),
-              for (final d in widget.data.districts)
-                _ChoiceRow(label: d.nameRu, selected: _f.districtId == d.id, onTap: () => Navigator.pop(ctx, d.id)),
-            ],
-          ),
-        ),
-      ),
-    );
+    final picked = await pickPlaceFilter(context, regionId: _f.regionId, placeId: _f.districtId);
     if (picked == null) return;
-    _set(_f.copyWith(districtId: () => picked == 0 ? null : picked));
+    _set(_f.copyWith(regionId: () => picked.regionId, districtId: () => picked.placeId));
   }
 
   Future<void> _pickRating() async {
-    const options = <(String, double?)>[('Любой', null), ('4,0 и выше', 4.0), ('4,5 и выше', 4.5)];
+    final options = <(String, double?)>[
+      (t('Любой', 'Каалаган'), null),
+      (t('4,0 и выше', '4,0 жана жогору'), 4.0),
+      (t('4,5 и выше', '4,5 жана жогору'), 4.5)
+    ];
     final picked = await showModalBottomSheet<int>(
       context: context,
       showDragHandle: true,
@@ -551,9 +480,10 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Рейтинг', style: ts(20, w: 700)),
+              Text(t('Рейтинг', 'Рейтинг'), style: ts(20, w: 700)),
               const SizedBox(height: 4),
-              Text('Мастера без отзывов в этот фильтр не попадают', style: ts(14, color: C.muted)),
+              Text(t('Мастера без отзывов в этот фильтр не попадают', 'Пикири жок усталар бул фильтрге кирбейт'),
+                  style: ts(14, color: C.muted)),
               const SizedBox(height: 8),
               for (var i = 0; i < options.length; i++)
                 _ChoiceRow(
@@ -594,10 +524,10 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
         );
         final showListings = _listings;
         final count = showListings ? hits.length : list.length;
-        final district = _f.districtId == null ? null : data.district(_f.districtId!);
+        final placeChosen = _f.regionId != null || _f.districtId != null;
         final r = _f.minRating;
         final price = _maxPrice;
-        return _Paper(
+        return PaperScaffold(
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -606,7 +536,7 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                   child: Row(
                     children: [
                       IconButton(
-                        tooltip: 'Назад',
+                        tooltip: t('Назад', 'Артка'),
                         icon: const Ic('chevLeft', size: 26),
                         onPressed: () => Navigator.of(context).pop(),
                       ),
@@ -633,7 +563,10 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                   child: Padding(
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
                     child: _Segments(
-                      labels: ['Объявления · ${hits.length}', 'Мастера · ${list.length}'],
+                      labels: [
+                        t('Объявления · ${hits.length}', 'Жарыялар · ${hits.length}'),
+                        t('Мастера · ${list.length}', 'Усталар · ${list.length}')
+                      ],
                       selected: showListings ? 0 : 1,
                       onSelect: (i) => setState(() => _listings = i == 0),
                     ),
@@ -647,42 +580,49 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                     children: [
                       if (showListings)
-                        _Chip(
+                        PillChip(
                           label: listingSortLabels[_sort]!,
                           icon: 'sliders',
                           active: false,
                           dropdown: true,
                           onTap: _pickSort,
                         ),
-                      _Chip(
-                        label: district?.nameRu ?? 'Район',
-                        active: district != null,
+                      PillChip(
+                        label: placeChosen
+                            ? placeFilterLabel(regionId: _f.regionId, placeId: _f.districtId)
+                            : t('Весь Кыргызстан', 'Бүт Кыргызстан'),
+                        icon: 'pin',
+                        active: placeChosen,
                         dropdown: true,
                         onTap: _pickDistrict,
                       ),
-                      _Chip(
-                        label: r == null ? 'Рейтинг' : 'от ${fmtRating(r)}',
+                      PillChip(
+                        label: r == null
+                            ? t('Рейтинг', 'Рейтинг')
+                            : t('от ${fmtRating(r)}', '${fmtRating(r)} жана жогору'),
                         active: r != null,
                         dropdown: true,
                         onTap: _pickRating,
                       ),
-                      _Chip(
-                        label: 'Проверенные',
+                      PillChip(
+                        label: t('Проверенные', 'Текшерилгендер'),
                         icon: 'shield',
                         active: _f.verifiedOnly,
                         onTap: () => _set(_f.copyWith(verifiedOnly: !_f.verifiedOnly)),
                       ),
                       if (showListings) ...[
-                        _Chip(
-                          label: price == null ? 'Цена' : 'до ${formatSom(price)} сом',
+                        PillChip(
+                          label: price == null
+                              ? t('Цена', 'Баа')
+                              : t('до ${formatSom(price)} сом', '${formatSom(price)} сомго чейин'),
                           active: price != null,
                           dropdown: true,
                           onTap: _pickPrice,
                         ),
                       ],
                       if (_f.hasExtraFilters || (showListings && price != null))
-                        _Chip(
-                          label: 'Сбросить',
+                        PillChip(
+                          label: t('Сбросить', 'Тазалоо'),
                           icon: 'close',
                           active: false,
                           onTap: () {
@@ -706,7 +646,8 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                         ? ''
                         : showListings
                             ? listingsCount(hits.length)
-                            : '${_mastersCount(list.length)} · сначала проверенные, потом по рейтингу',
+                            : t('${_mastersCount(list.length)} · сначала проверенные, потом по рейтингу',
+                                '${_mastersCount(list.length)} · адегенде текшерилгендер, анан рейтинг боюнча'),
                     style: ts(13, color: C.muted),
                   ),
                 ),
@@ -747,22 +688,26 @@ class _EmptyList extends StatelessWidget {
           Ic(favoritesOnly ? 'heart' : 'search', size: 40, color: C.muted),
           const SizedBox(height: 12),
           Text(
-            favoritesOnly ? 'В избранном пока никого' : 'Никого не нашли',
+            favoritesOnly
+                ? t('В избранном пока никого', 'Тандалмаларда азырынча эч ким жок')
+                : t('Никого не нашли', 'Эч ким табылган жок'),
             style: ts(17, w: 600),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 6),
           Text(
             favoritesOnly
-                ? 'Нажмите на сердечко в карточке мастера, чтобы сохранить его здесь'
-                : 'Попробуйте убрать фильтры или изменить запрос. Или опишите задачу в заказе: его увидят все мастера',
+                ? t('Нажмите на сердечко в карточке мастера, чтобы сохранить его здесь',
+                    'Устаны бул жерге сактоо үчүн анын карточкасындагы жүрөкчөнү басыңыз')
+                : t('Попробуйте убрать фильтры или изменить запрос. Или опишите задачу в заказе: его увидят все мастера',
+                    'Фильтрлерди алып салып же сурамды өзгөртүп көрүңүз. Же ишиңизди буйрутмада жазыңыз: аны бардык усталар көрөт'),
             style: ts(14, color: C.muted, h: 1.4),
             textAlign: TextAlign.center,
           ),
           if (!favoritesOnly) ...[
             const SizedBox(height: 16),
             SecondaryButton(
-              label: 'Создать заказ',
+              label: t('Создать заказ', 'Буйрутма түзүү'),
               onTap: () => openOrderForm(context, text: filter.query, categoryId: filter.categoryId),
             ),
           ],
@@ -772,8 +717,8 @@ class _EmptyList extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.active, required this.onTap, this.icon, this.dropdown = false});
+class PillChip extends StatelessWidget {
+  const PillChip({required this.label, required this.active, required this.onTap, this.icon, this.dropdown = false});
 
   final String label;
   final bool active;
@@ -783,14 +728,14 @@ class _Chip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fg = active ? C.white : C.ink;
+    final fg = active ? C.pure : C.ink;
     final i = icon;
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: Tap(
-        color: active ? C.ink : C.white,
+        color: active ? C.brand : C.white,
         radius: 999,
-        border: Border.all(color: active ? C.ink : C.line),
+        border: Border.all(color: active ? C.brand : C.line),
         padding: const EdgeInsets.symmetric(horizontal: 14),
         onTap: onTap,
         semanticLabel: label,
@@ -843,18 +788,18 @@ class VerifiedBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Semantics(
-      label: 'Проверенный мастер',
+      label: t('Проверенный мастер', 'Текшерилген уста'),
       excludeSemantics: true,
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: compact ? 6 : 9, vertical: 3),
-        decoration: BoxDecoration(color: C.greenTint, borderRadius: BorderRadius.circular(999)),
+        decoration: smoothDecoration(radius: 999, color: C.greenTint),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Ic('shield', size: 14, color: C.greenText, stroke: 2),
+            Ic('shield', size: 14, color: C.greenText, stroke: 2),
             if (!compact) ...[
               const SizedBox(width: 4),
-              Text('Проверенный', style: ts(12, w: 600, color: C.greenText)),
+              Text(t('Проверенный', 'Текшерилген'), style: ts(12, w: 600, color: C.greenText)),
             ],
           ],
         ),
@@ -875,7 +820,8 @@ class _FavButton extends StatelessWidget {
       builder: (context, _) {
         final on = favorites.contains(id);
         return IconButton(
-          tooltip: on ? 'Убрать из избранного' : 'В избранное',
+          tooltip:
+              on ? t('Убрать из избранного', 'Тандалмалардан алып салуу') : t('В избранное', 'Тандалмаларга кошуу'),
           onPressed: () {
             HapticFeedback.selectionClick();
             favorites.toggle(id);
@@ -898,7 +844,8 @@ class _Rating extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = e.rating;
     if (r == null || e.reviewsCount == 0) {
-      return Text('Новый мастер, отзывов пока нет', style: ts(size, color: C.muted));
+      return Text(t('Новый мастер, отзывов пока нет', 'Жаңы уста, азырынча пикир жок'),
+          style: ts(size, color: C.muted));
     }
     return RatingLine(rating: r, reviews: e.reviewsCount, size: size);
   }
@@ -925,7 +872,7 @@ class ExecutorTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
               width: 76,
@@ -983,7 +930,7 @@ class ExecutorScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = executor;
     final exp = e.experienceYears;
-    return _Paper(
+    return PaperScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -992,7 +939,7 @@ class ExecutorScreen extends StatelessWidget {
             child: Row(
               children: [
                 IconButton(
-                  tooltip: 'Назад',
+                  tooltip: t('Назад', 'Артка'),
                   icon: const Ic('chevLeft', size: 26),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -1007,7 +954,7 @@ class ExecutorScreen extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    ClipRRect(
+                    ClipRSuperellipse(
                       borderRadius: BorderRadius.circular(20),
                       child: SizedBox(
                         width: 84,
@@ -1042,7 +989,7 @@ class ExecutorScreen extends StatelessWidget {
                 ],
                 const SizedBox(height: 22),
                 _Section(
-                  title: 'Что делает',
+                  title: t('Что делает', 'Эмне кылат'),
                   child: Wrap(
                     spacing: 8,
                     runSpacing: 8,
@@ -1051,13 +998,13 @@ class ExecutorScreen extends StatelessWidget {
                         if (data.category(id) case final c?)
                           Container(
                             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                            decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(999)),
+                            decoration: smoothDecoration(radius: 999, color: C.inkTint),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
                                 Ic(c.icon, size: 16),
                                 const SizedBox(width: 6),
-                                Text(c.nameRu, style: ts(13.5, w: 500)),
+                                Text(c.name, style: ts(13.5, w: 500)),
                               ],
                             ),
                           ),
@@ -1066,7 +1013,7 @@ class ExecutorScreen extends StatelessWidget {
                 ),
                 if (data.listingsOf(e) case final ls when ls.isNotEmpty)
                   _Section(
-                    title: 'Объявления',
+                    title: t('Объявления', 'Жарыялар'),
                     child: Column(
                       children: [
                         for (final l in ls) ...[
@@ -1078,8 +1025,9 @@ class ExecutorScreen extends StatelessWidget {
                   ),
                 if (e.prices.isNotEmpty)
                   _Section(
-                    title: 'Цены',
-                    subtitle: 'Точную цену мастер назовёт, когда увидит заказ',
+                    title: t('Цены', 'Баалар'),
+                    subtitle: t(
+                        'Точную цену мастер назовёт, когда увидит заказ', 'Так баасын уста буйрутманы көргөндө айтат'),
                     child: Column(
                       children: [
                         for (final p in e.prices)
@@ -1098,9 +1046,10 @@ class ExecutorScreen extends StatelessWidget {
                     ),
                   ),
                 _Section(
-                  title: 'Фото работ',
+                  title: t('Фото работ', 'Иштердин сүрөттөрү'),
                   child: e.photoCount == 0
-                      ? Text('Мастер ещё не добавил фото', style: ts(14, color: C.muted))
+                      ? Text(t('Мастер ещё не добавил фото', 'Уста азырынча сүрөт кошо элек'),
+                          style: ts(14, color: C.muted))
                       : GridView.count(
                           crossAxisCount: 3,
                           mainAxisSpacing: 8,
@@ -1111,10 +1060,11 @@ class ExecutorScreen extends StatelessWidget {
                             for (var i = 0; i < e.photos.length; i++)
                               Semantics(
                                 button: true,
-                                label: 'Фото ${i + 1} из ${e.photos.length}, открыть',
+                                label: t('Фото ${i + 1} из ${e.photos.length}, открыть',
+                                    'Сүрөт ${i + 1}/${e.photos.length}, ачуу'),
                                 child: GestureDetector(
                                   onTap: () => openPhotos(context, e.photos, i),
-                                  child: ClipRRect(
+                                  child: ClipRSuperellipse(
                                     borderRadius: BorderRadius.circular(12),
                                     child: WorkPhotoThumb(photo: e.photos[i], icon: data.iconFor(e)),
                                   ),
@@ -1123,25 +1073,18 @@ class ExecutorScreen extends StatelessWidget {
                             // Выдуманные мастера в демо: фото нет, только их число.
                             if (e.photos.isEmpty)
                               for (var i = 0; i < e.photoCount.clamp(0, 9); i++)
-                                ClipRRect(
+                                ClipRSuperellipse(
                                   borderRadius: BorderRadius.circular(12),
                                   child: PhotoBox(height: 100, icon: data.iconFor(e), iconSize: 24),
                                 ),
                           ],
                         ),
                 ),
-                _Section(
-                  title: 'Отзывы',
-                  child: Text(
-                    e.reviewsCount == 0
-                        ? 'Отзывов пока нет. Их оставляют только после закрытого заказа'
-                        : 'Тексты отзывов появятся вместе с заказами. Отзыв можно оставить только после закрытого заказа',
-                    style: ts(14, color: C.muted, h: 1.4),
-                  ),
-                ),
+                _Section(title: t('Отзывы', 'Пикирлер'), child: ReviewsPreview(executor: e)),
                 const SizedBox(height: 4),
                 Text(
-                  'Номер телефона мастера откроется, когда вы выберете его исполнителем заказа.',
+                  t('Номер телефона мастера откроется, когда вы выберете его исполнителем заказа.',
+                      'Устанын телефон номери аны буйрутмага аткаруучу кылып тандаганыңызда ачылат.'),
                   style: ts(13, color: C.muted, h: 1.4),
                 ),
               ],
@@ -1149,7 +1092,7 @@ class ExecutorScreen extends StatelessWidget {
           ),
           if (e.id != auth.account?.id)
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: C.white,
                 border: Border(top: BorderSide(color: C.line)),
               ),
@@ -1157,7 +1100,7 @@ class ExecutorScreen extends StatelessWidget {
               child: SafeArea(
                 top: false,
                 child: PrimaryButton(
-                  label: 'Предложить заказ',
+                  label: t('Предложить заказ', 'Буйрутма сунуштоо'),
                   onTap: () => openOrderForm(context, target: e),
                 ),
               ),
@@ -1198,7 +1141,8 @@ class _Section extends StatelessWidget {
 void openListing(BuildContext context, CatalogData data, Listing l) {
   final e = data.executor(l.executorId);
   if (e == null) return;
-  Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ListingScreen(data: data, listing: l, executor: e)));
+  Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => ListingScreen(data: data, listing: l, executor: e)));
 }
 
 /// Карточка объявления в выдаче: фото, название, цена, кто делает.
@@ -1224,7 +1168,7 @@ class ListingTile extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ClipRRect(
+          ClipRSuperellipse(
             borderRadius: BorderRadius.circular(16),
             child: SizedBox(
               width: 88,
@@ -1252,8 +1196,7 @@ class ListingTile extends StatelessWidget {
                 Row(
                   children: [
                     Flexible(
-                      child: Text(e.displayName,
-                          style: ts(13.5, w: 500), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      child: Text(e.displayName, style: ts(13.5, w: 500), maxLines: 1, overflow: TextOverflow.ellipsis),
                     ),
                     if (e.isVerified) ...[const SizedBox(width: 6), const VerifiedBadge(compact: true)],
                   ],
@@ -1285,7 +1228,7 @@ class ListingScreen extends StatelessWidget {
     final c = data.category(l.categoryId);
     final icon = c?.icon ?? data.iconFor(e);
     final others = data.listingsOf(e).where((x) => x.id != l.id).toList();
-    return _Paper(
+    return PaperScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1294,7 +1237,7 @@ class ListingScreen extends StatelessWidget {
             child: Row(
               children: [
                 IconButton(
-                  tooltip: 'Назад',
+                  tooltip: t('Назад', 'Артка'),
                   icon: const Ic('chevLeft', size: 26),
                   onPressed: () => Navigator.of(context).pop(),
                 ),
@@ -1321,7 +1264,7 @@ class ListingScreen extends StatelessWidget {
                     children: [
                       Ic(c.icon, size: 16, color: C.muted),
                       const SizedBox(width: 6),
-                      Expanded(child: Text(c.nameRu, style: ts(14, color: C.muted))),
+                      Expanded(child: Text(c.name, style: ts(14, color: C.muted))),
                     ],
                   ),
                 ],
@@ -1332,15 +1275,16 @@ class ListingScreen extends StatelessWidget {
                   Text(l.description, style: ts(15, h: 1.45)),
                 ],
                 const SizedBox(height: 8),
-                Text('Точную цену мастер назовёт, когда увидит заказ', style: ts(13, color: C.muted, h: 1.4)),
+                Text(t('Точную цену мастер назовёт, когда увидит заказ', 'Так баасын уста буйрутманы көргөндө айтат'),
+                    style: ts(13, color: C.muted, h: 1.4)),
                 const SizedBox(height: 22),
                 _Section(
-                  title: e.kind == ExecutorKind.brigade ? 'Бригада' : 'Мастер',
+                  title: e.kind == ExecutorKind.brigade ? t('Бригада', 'Бригада') : t('Мастер', 'Уста'),
                   child: ExecutorTile(data: data, e: e),
                 ),
                 if (others.isNotEmpty)
                   _Section(
-                    title: 'Ещё у этого исполнителя',
+                    title: t('Ещё у этого исполнителя', 'Бул аткаруучунун дагы жарыялары'),
                     child: Column(
                       children: [
                         for (final o in others.take(5)) ...[
@@ -1351,7 +1295,8 @@ class ListingScreen extends StatelessWidget {
                     ),
                   ),
                 Text(
-                  'Номер телефона мастера откроется, когда вы выберете его исполнителем заказа.',
+                  t('Номер телефона мастера откроется, когда вы выберете его исполнителем заказа.',
+                      'Устанын телефон номери аны буйрутмага аткаруучу кылып тандаганыңызда ачылат.'),
                   style: ts(13, color: C.muted, h: 1.4),
                 ),
               ],
@@ -1359,7 +1304,7 @@ class ListingScreen extends StatelessWidget {
           ),
           if (e.id != auth.account?.id)
             Container(
-              decoration: const BoxDecoration(
+              decoration: BoxDecoration(
                 color: C.white,
                 border: Border(top: BorderSide(color: C.line)),
               ),
@@ -1367,7 +1312,7 @@ class ListingScreen extends StatelessWidget {
               child: SafeArea(
                 top: false,
                 child: PrimaryButton(
-                  label: 'Предложить заказ',
+                  label: t('Предложить заказ', 'Буйрутма сунуштоо'),
                   onTap: () => openOrderForm(context, target: e, categoryId: l.categoryId),
                 ),
               ),
@@ -1396,14 +1341,14 @@ class _ListingPhotosState extends State<_ListingPhotos> {
   Widget build(BuildContext context) {
     final photos = widget.photos;
     if (photos.isEmpty) {
-      return ClipRRect(
+      return ClipRSuperellipse(
         borderRadius: BorderRadius.circular(20),
         child: PhotoBox(height: 160, icon: widget.icon, iconSize: 40),
       );
     }
     return Column(
       children: [
-        ClipRRect(
+        ClipRSuperellipse(
           borderRadius: BorderRadius.circular(20),
           child: SizedBox(
             height: 240,
@@ -1412,7 +1357,7 @@ class _ListingPhotosState extends State<_ListingPhotos> {
               onPageChanged: (i) => setState(() => _page = i),
               itemBuilder: (context, i) => Semantics(
                 button: true,
-                label: 'Фото ${i + 1} из ${photos.length}, открыть',
+                label: t('Фото ${i + 1} из ${photos.length}, открыть', 'Сүрөт ${i + 1}/${photos.length}, ачуу'),
                 child: GestureDetector(
                   onTap: () => openPhotos(context, photos, i),
                   child: WorkPhotoThumb(photo: photos[i], icon: widget.icon, large: true),
@@ -1456,7 +1401,7 @@ class _Segments extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       padding: const EdgeInsets.all(4),
-      decoration: BoxDecoration(color: C.inkTint, borderRadius: BorderRadius.circular(14)),
+      decoration: smoothDecoration(radius: 14, color: C.inkTint),
       child: Row(
         children: [
           for (var i = 0; i < labels.length; i++)
@@ -1486,5 +1431,16 @@ class _Segments extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Каталог не загрузился: маскот задумчиво чешет каску (один раз за запуск).
+class _MascotThink extends StatelessWidget {
+  const _MascotThink();
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback((_) => mascot.react(MascotClip.think, key: 'offline'));
+    return const SizedBox.shrink();
   }
 }

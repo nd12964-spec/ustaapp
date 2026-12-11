@@ -2,6 +2,8 @@
 // Чистая логика без экранов, тесты в test/listing_logic_test.dart.
 
 import 'catalog_logic.dart';
+import 'l10n.dart';
+import 'geo.dart';
 import 'models.dart';
 
 const maxListings = 10;
@@ -12,7 +14,7 @@ const maxListingDescription = 1000;
 const maxListingPrice = 100000000;
 
 /// Единицы цены, те же, что в анкете. Пустая — «за работу».
-const priceUnits = ['', 'м²', 'м', 'м³', 'точка', 'шт', 'час', 'день'];
+const priceUnits = ['', 'м²', 'м', 'м³', 'точка', 'шт', 'час', 'день']; // ru-only
 
 /// Объявление в форме, пока его заполняют.
 class ListingDraft {
@@ -62,19 +64,21 @@ class ListingDraft {
 List<String> validateListingDraft(ListingDraft d, {required List<int> allowedCategories}) {
   final errors = <String>[];
   final cat = d.categoryId;
-  if (cat == null || !allowedCategories.contains(cat)) errors.add('Выберите специальность');
+  if (cat == null || !allowedCategories.contains(cat)) errors.add(t('Выберите специальность', 'Адистикти тандаңыз'));
   final title = d.title.trim();
   if (title.length < minListingTitle) {
-    errors.add('Название слишком короткое: хотя бы $minListingTitle букв');
+    errors.add(t('Название слишком короткое: хотя бы $minListingTitle букв',
+        'Аталышы өтө кыска: жок дегенде $minListingTitle тамга'));
   } else if (title.length > maxListingTitle) {
-    errors.add('Название длиннее $maxListingTitle знаков');
+    errors.add(t('Название длиннее $maxListingTitle знаков', 'Аталышы $maxListingTitle белгиден ашпасын'));
   }
   if (d.description.trim().length > maxListingDescription) {
-    errors.add('Описание длиннее $maxListingDescription знаков');
+    errors
+        .add(t('Описание длиннее $maxListingDescription знаков', 'Сүрөттөмө $maxListingDescription белгиден ашпасын'));
   }
   final p = d.priceFrom;
-  if (p != null && (p <= 0 || p > maxListingPrice)) errors.add('Проверьте цену');
-  if (!priceUnits.contains(d.unit)) errors.add('Проверьте единицу цены');
+  if (p != null && (p <= 0 || p > maxListingPrice)) errors.add(t('Проверьте цену', 'Бааны текшериңиз'));
+  if (!priceUnits.contains(d.unit)) errors.add(t('Проверьте единицу цены', 'Баанын бирдигин текшериңиз'));
   return errors;
 }
 
@@ -90,11 +94,11 @@ enum ListingSort {
   fresh,
 }
 
-const listingSortLabels = {
-  ListingSort.best: 'Сначала лучшие',
-  ListingSort.cheap: 'Сначала дешевле',
-  ListingSort.fresh: 'Сначала новые',
-};
+Map<ListingSort, String> get listingSortLabels => {
+      ListingSort.best: t('Сначала лучшие', 'Адегенде мыктылары'),
+      ListingSort.cheap: t('Сначала дешевле', 'Адегенде арзандары'),
+      ListingSort.fresh: t('Сначала новые', 'Адегенде жаңылары'),
+    };
 
 /// Объявление вместе с исполнителем: так его показывают в выдаче.
 typedef ListingHit = ({Listing listing, Executor executor});
@@ -120,7 +124,7 @@ List<ListingHit> searchListings(
     if (!l.isActive || !e.isActive) return false;
     if (!e.categoryIds.contains(l.categoryId)) return false;
     if (f.categoryId != null && l.categoryId != f.categoryId) return false;
-    if (f.districtId != null && !e.districtIds.contains(f.districtId)) return false;
+    if (!areaMatches(Area.of(e), regionId: f.regionId, placeId: f.districtId)) return false;
     if (f.verifiedOnly && !e.isVerified) return false;
     if (f.favoritesOnly && !favorites.contains(e.id)) return false;
     final min = f.minRating;
@@ -178,16 +182,16 @@ int compareListings(ListingHit a, ListingHit b, ListingSort sort) {
 /// «от 1 500 сом/шт» или «Цена договорная».
 String formatListingPrice(Listing l) {
   final p = l.price;
-  return p == null ? 'Цена договорная' : formatPriceFrom(p);
+  return p == null ? t('Цена договорная', 'Келишим баа') : formatPriceFrom(p);
 }
 
 /// «2 объявления».
 String listingsCount(int n) {
   final n10 = n % 10, n100 = n % 100;
   final word = (n10 == 1 && n100 != 11)
-      ? 'объявление'
+      ? t('объявление', 'жарыя')
       : (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14))
-          ? 'объявления'
-          : 'объявлений';
+          ? t('объявления', 'жарыя')
+          : t('объявлений', 'жарыя');
   return '$n $word';
 }

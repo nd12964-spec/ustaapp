@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:usta/geo.dart';
 import 'package:usta/backend.dart';
 import 'package:usta/catalog_logic.dart';
 import 'package:usta/demo_backend.dart';
@@ -107,8 +108,7 @@ void main() {
     ];
 
     List<ListingHit> run(CatalogFilter f, {int? maxPrice, ListingSort sort = ListingSort.best}) =>
-        searchListings(listings, executors, f,
-            categories: demoCategories, maxPrice: maxPrice, sort: sort);
+        searchListings(listings, executors, f, categories: demoCategories, maxPrice: maxPrice, sort: sort);
 
     test('скрытые, чужие и без исполнителя не попадают', () {
       expect(_ids(run(const CatalogFilter())).toSet(), {1, 2, 3});
@@ -146,8 +146,8 @@ void main() {
 
     test('мастера находятся по тексту своих включённых объявлений', () {
       List<String> who(String q) => [
-            for (final e in searchExecutors(executors, CatalogFilter(query: q),
-                categories: demoCategories, listings: listings))
+            for (final e
+                in searchExecutors(executors, CatalogFilter(query: q), categories: demoCategories, listings: listings))
               e.id,
           ];
       expect(who('люстру'), ['a']);
@@ -179,7 +179,7 @@ void main() {
       final b = DemoBackend();
       await b.auth.verifyCode('+996555123456', '123456');
       await expectLater(b.listings.save(_draft()), throwsA(isA<BackendFailure>()));
-      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, districtIds: {1}));
+      await b.executors.saveMine(ExecutorDraft(categoryIds: {2}, area: const Area(cities: {1})));
 
       final l = await b.listings.save(_draft());
       final edited = await b.listings.save(ListingDraft.from(l)

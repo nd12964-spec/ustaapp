@@ -6,12 +6,18 @@ import 'dart:math';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'backend.dart';
+import 'admin_logic.dart';
+import 'chat_logic.dart';
+import 'l10n.dart';
+import 'geo_data.dart';
 import 'listing_logic.dart';
 import 'models.dart';
 import 'order_logic.dart';
 import 'photo_logic.dart';
 import 'profile_logic.dart';
 import 'response_logic.dart';
+import 'review_logic.dart';
+import 'shop_logic.dart';
 
 class SupabaseBackend {
   SupabaseBackend._(SupabaseClient c)
@@ -20,7 +26,11 @@ class SupabaseBackend {
         executors = SupabaseExecutorRepo(c),
         orders = SupabaseOrderRepo(c),
         listings = SupabaseListingRepo(c),
-        notices = SupabaseNoticeRepo(c) {
+        notices = SupabaseNoticeRepo(c),
+        reviews = SupabaseReviewRepo(c),
+        chats = SupabaseChatRepo(c),
+        admin = SupabaseAdminRepo(c),
+        shops = SupabaseShopRepo(c) {
     responses = SupabaseResponseRepo(c, orders);
   }
 
@@ -31,6 +41,10 @@ class SupabaseBackend {
   final SupabaseListingRepo listings;
   late final SupabaseResponseRepo responses;
   final SupabaseNoticeRepo notices;
+  final SupabaseReviewRepo reviews;
+  final SupabaseChatRepo chats;
+  final SupabaseAdminRepo admin;
+  final SupabaseShopRepo shops;
 
   static Future<SupabaseBackend> init({required String url, required String key}) async {
     final s = await Supabase.initialize(url: url, publishableKey: key);
@@ -46,33 +60,40 @@ BackendFailure _failure(Object e) {
   if (e is AuthException) {
     final m = e.message.toLowerCase();
     if (e.statusCode == '429' || m.contains('rate limit') || m.contains('security purposes')) {
-      return const BackendFailure('Слишком много попыток. Подождите минуту и попробуйте снова');
+      return BackendFailure(t('Слишком много попыток. Подождите минуту и попробуйте снова',
+          'Өтө көп аракет. Бир мүнөт күтүп, кайра аракет кылыңыз'));
     }
     if (m.contains('expired') || m.contains('invalid') || m.contains('token')) {
-      return const BackendFailure('Неверный или устаревший код. Запросите новый');
+      return BackendFailure(
+          t('Неверный или устаревший код. Запросите новый', 'Код туура эмес же эскирген. Жаңысын сураңыз'));
     }
     if (m.contains('sms') || m.contains('hook') || m.contains('send')) {
-      return const BackendFailure('Не получилось отправить код. Попробуйте ещё раз через минуту');
+      return BackendFailure(t('Не получилось отправить код. Попробуйте ещё раз через минуту',
+          'Код жөнөтүлгөн жок. Бир мүнөттөн кийин кайра аракет кылыңыз'));
     }
-    return BackendFailure('Ошибка входа: ${e.message}');
+    return BackendFailure(t('Ошибка входа: ${e.message}', 'Кирүү катасы: ${e.message}'));
   }
   if (e is PostgrestException) {
     // Сообщения из save_my_executor уже по-русски.
     if (e.code == '22023') return BackendFailure(e.message);
-    if (e.code == '28000' || e.code == '42501') return const BackendFailure('Нужно войти заново');
-    return const BackendFailure('Сервер не принял данные. Попробуйте ещё раз');
+    if (e.code == '28000' || e.code == '42501') return BackendFailure(t('Нужно войти заново', 'Кайра кирүү керек'));
+    return BackendFailure(
+        t('Сервер не принял данные. Попробуйте ещё раз', 'Сервер маалыматты кабыл алган жок. Кайра аракет кылыңыз'));
   }
   if (e is StorageException) {
-    if (e.statusCode == '413') return const BackendFailure('Фото слишком большое');
+    if (e.statusCode == '413') return BackendFailure(t('Фото слишком большое', 'Сүрөт өтө чоң'));
     if (e.statusCode == '401' || e.statusCode == '403') {
-      return const BackendFailure('Сервер не разрешил загрузить фото. Войдите заново и попробуйте ещё раз');
+      return BackendFailure(t('Сервер не разрешил загрузить фото. Войдите заново и попробуйте ещё раз',
+          'Сервер сүрөттү жүктөөгө уруксат берген жок. Кайра кирип, дагы аракет кылыңыз'));
     }
-    return const BackendFailure('Не получилось сохранить фото. Попробуйте ещё раз');
+    return BackendFailure(
+        t('Не получилось сохранить фото. Попробуйте ещё раз', 'Сүрөт сакталган жок. Кайра аракет кылыңыз'));
   }
   if (e is FunctionException) {
-    return const BackendFailure('Сервер не ответил. Попробуйте ещё раз');
+    return BackendFailure(t('Сервер не ответил. Попробуйте ещё раз', 'Сервер жооп берген жок. Кайра аракет кылыңыз'));
   }
-  return const BackendFailure('Нет связи с сервером. Проверьте интернет');
+  return BackendFailure(
+      t('Нет связи с сервером. Проверьте интернет', 'Сервер менен байланыш жок. Интернетти текшериңиз'));
 }
 
 Future<T> _guard<T>(Future<T> Function() f) async {
@@ -124,13 +145,15 @@ class SupabaseAuthService extends AuthService {
     if (u == null) {
       _account = null;
     } else {
-      final row = await _c.from('profiles').select('first_name, last_name, consent_at').eq('id', u.id).maybeSingle();
+      final row =
+          await _c.from('profiles').select('first_name, last_name, consent_at, is_admin').eq('id', u.id).maybeSingle();
       _account = Account(
         id: u.id,
         phone: _phoneOf(u),
         firstName: (row?['first_name'] as String?) ?? '',
         lastName: (row?['last_name'] as String?) ?? '',
         hasConsent: row?['consent_at'] != null,
+        isAdmin: row?['is_admin'] as bool? ?? false,
       );
     }
     notifyListeners();
@@ -149,7 +172,7 @@ class SupabaseAuthService extends AuthService {
   Future<void> saveName({required String firstName, required String lastName, bool giveConsent = false}) =>
       _guard(() async {
         final u = _c.auth.currentUser;
-        if (u == null) throw const BackendFailure('Нужно войти');
+        if (u == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
         await _c.from('profiles').update({
           'first_name': firstName.trim(),
           'last_name': lastName.trim(),
@@ -193,9 +216,23 @@ OrderResponse _responseFromJson(Map<String, dynamic> j) => OrderResponse(
       createdAt: DateTime.parse(j['created_at'] as String),
     );
 
+Review _reviewFromJson(Map<String, dynamic> j) => Review(
+      id: (j['id'] as num).toInt(),
+      orderId: (j['order_id'] as num).toInt(),
+      executorId: j['executor_id'] as String,
+      rating: (j['rating'] as num).toInt(),
+      text: (j['text'] as String?) ?? '',
+      author: (j['author'] as String?) ?? '',
+      reply: j['reply'] as String?,
+      repliedAt: _date(j['replied_at']),
+      createdAt: DateTime.parse(j['created_at'] as String),
+      isMine: j['is_mine'] as bool? ?? false,
+    );
+
 const _photoBucket = 'work-photos';
 const _orderPhotoBucket = 'order-photos';
 const _listingPhotoBucket = 'listing-photos';
+const _chatPhotoBucket = 'chat-photos';
 
 /// Имя файла, которое нельзя угадать: 32 случайных шестнадцатеричных знака.
 String _randomName() {
@@ -219,6 +256,8 @@ Executor _executorFromJson(SupabaseClient c, Map<String, dynamic> j) {
     about: (j['about'] as String?) ?? '',
     experienceYears: (j['experience_years'] as num?)?.toInt(),
     categoryIds: ints(j['category_ids']),
+    coversCountry: j['covers_country'] == true,
+    regionIds: ints(j['region_ids']),
     districtIds: ints(j['district_ids']),
     prices: [
       for (final p in (j['prices'] as List? ?? const []))
@@ -267,12 +306,8 @@ class SupabaseCatalogRepo implements CatalogRepo {
       });
 
   @override
-  Future<List<District>> districts() => _guard(() async {
-        final rows = await _c.from('districts').select().eq('is_active', true).order('sort', ascending: true);
-        return [
-          for (final r in rows) District((r['id'] as num).toInt(), r['name_ru'] as String, r['name_ky'] as String),
-        ];
-      });
+  // Справочник городов один и тот же на сервере и в приложении (lib/geo_data.dart): не качаем его.
+  Future<List<District>> districts() async => kgPlaces;
 
   @override
   Future<List<Executor>> executors() => _guard(() async {
@@ -341,7 +376,7 @@ class SupabaseExecutorRepo implements ExecutorRepo {
   @override
   Future<WorkPhoto> addPhoto(PreparedPhoto photo, {Future<void>? after}) => _guard(() async {
         final uid = _c.auth.currentUser?.id;
-        if (uid == null) throw const BackendFailure('Нужно войти');
+        if (uid == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
         final path = '$uid/${_randomName()}.jpg';
         final bucket = _c.storage.from(_photoBucket);
         const options = FileOptions(contentType: 'image/jpeg', cacheControl: '86400');
@@ -352,8 +387,7 @@ class SupabaseExecutorRepo implements ExecutorRepo {
             bucket.uploadBinary(thumbPath(path), photo.thumb, fileOptions: options),
           ]);
           await after;
-          final row =
-              await _c.from('work_photos').insert({'executor_id': uid, 'path': path}).select('id').single();
+          final row = await _c.from('work_photos').insert({'executor_id': uid, 'path': path}).select('id').single();
           return _photo(_c, (row['id'] as num).toInt(), path);
         } catch (_) {
           // Загрузка оборвалась: не оставляем на сервере файлы, которых нет в анкете.
@@ -426,6 +460,7 @@ class SupabaseOrderRepo implements OrderRepo {
       selectedAt: _date(j['selected_at']),
       closedAt: _date(j['closed_at']),
       responsesCount: (j['responses_count'] as num?)?.toInt() ?? 0,
+      review: j['review'] == null ? null : _reviewFromJson(Map<String, dynamic>.from(j['review'] as Map)),
       photos: [
         for (final p in (j['photos'] as List? ?? const []))
           WorkPhoto(
@@ -493,9 +528,21 @@ class SupabaseOrderRepo implements OrderRepo {
       });
 
   @override
+  Future<void> setPoint(int orderId, GeoPoint? point) => _guard(() async {
+        await _c.rpc<void>('set_order_point', params: {'order_id': orderId, 'lat': point?.lat, 'lng': point?.lng});
+      });
+
+  @override
+  Future<GeoPoint?> point(int orderId) => _guard(() async {
+        final j = await _c.rpc<Map<String, dynamic>?>('order_point', params: {'order_id': orderId});
+        if (j == null) return null;
+        return (lat: (j['lat'] as num).toDouble(), lng: (j['lng'] as num).toDouble());
+      });
+
+  @override
   Future<WorkPhoto> addPhoto(int orderId, PreparedPhoto photo, {Future<void>? after}) => _guard(() async {
         final uid = _c.auth.currentUser?.id;
-        if (uid == null) throw const BackendFailure('Нужно войти');
+        if (uid == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
         final path = '$uid/$orderId/${_randomName()}.jpg';
         const options = FileOptions(contentType: 'image/jpeg');
         try {
@@ -545,7 +592,9 @@ class SupabaseListingRepo implements ListingRepo {
   // Сначала файлы, потом запись: так фото не останутся в сети без объявления.
   @override
   Future<void> delete(Listing listing) => _guard(() async {
-        final paths = [for (final p in listing.photos) ...[p.path, thumbPath(p.path)]];
+        final paths = [
+          for (final p in listing.photos) ...[p.path, thumbPath(p.path)]
+        ];
         if (paths.isNotEmpty) await _bucket.remove(paths);
         await _c.rpc<void>('delete_listing', params: {'listing_id': listing.id});
         catalogRevision.value++;
@@ -554,7 +603,7 @@ class SupabaseListingRepo implements ListingRepo {
   @override
   Future<WorkPhoto> addPhoto(int listingId, PreparedPhoto photo, {Future<void>? after}) => _guard(() async {
         final uid = _c.auth.currentUser?.id;
-        if (uid == null) throw const BackendFailure('Нужно войти');
+        if (uid == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
         final path = '$uid/$listingId/${_randomName()}.jpg';
         const options = FileOptions(contentType: 'image/jpeg', cacheControl: '86400');
         try {
@@ -658,8 +707,7 @@ class SupabaseNoticeRepo implements NoticeRepo {
       });
 
   @override
-  Future<void> markRead(int upToId) =>
-      _guard(() => _c.rpc<void>('mark_notifications_read', params: {'up_to': upToId}));
+  Future<void> markRead(int upToId) => _guard(() => _c.rpc<void>('mark_notifications_read', params: {'up_to': upToId}));
 
   /// Новые записи приходят сразу, пока приложение открыто. Сервер шлёт только свои: действует правило доступа.
   @override
@@ -687,4 +735,328 @@ class SupabaseNoticeRepo implements NoticeRepo {
   @override
   Future<void> unregisterDevice(String token) =>
       _guard(() => _c.rpc<void>('unregister_device', params: {'token': token}));
+}
+
+class SupabaseReviewRepo implements ReviewRepo {
+  SupabaseReviewRepo(this._c);
+
+  final SupabaseClient _c;
+
+  @override
+  Future<List<Review>> forExecutor(String executorId) => _guard(() async {
+        final list = await _c.rpc<List<dynamic>>('executor_reviews', params: {'executor_id': executorId});
+        return [for (final j in list) _reviewFromJson(Map<String, dynamic>.from(j as Map))];
+      });
+
+  @override
+  Future<Review> leave(int orderId, int rating, String text) => _guard(() async {
+        final errors = validateReview(rating, text);
+        if (errors.isNotEmpty) throw BackendFailure(errors.first);
+        final j = await _c.rpc<Map<String, dynamic>>(
+          'leave_review',
+          params: {'order_id': orderId, 'rating': rating, 'body': text.trim()},
+        );
+        catalogRevision.value++; // рейтинг мастера изменился
+        return _reviewFromJson(j);
+      });
+
+  @override
+  Future<Review> reply(int reviewId, String text) => _guard(() async {
+        final errors = validateReply(text);
+        if (errors.isNotEmpty) throw BackendFailure(errors.first);
+        final j = await _c.rpc<Map<String, dynamic>>(
+          'reply_review',
+          params: {'review_id': reviewId, 'reply': text.trim()},
+        );
+        return _reviewFromJson(j);
+      });
+
+  @override
+  Future<void> report(int reviewId, ReportReason reason, {String comment = ''}) => _guard(() => _c.rpc<void>(
+        'report_review',
+        params: {'review_id': reviewId, 'reason': reportReasonCodes[reason], 'comment': comment.trim()},
+      ));
+}
+
+class SupabaseChatRepo implements ChatRepo {
+  SupabaseChatRepo(this._c);
+
+  final SupabaseClient _c;
+  RealtimeChannel? _channel;
+
+  StorageFileApi get _bucket => _c.storage.from(_chatPhotoBucket);
+
+  ChatMessage _message(Map<String, dynamic> j, [Map<String, String> urls = const {}]) {
+    final path = j['photo_path'] as String?;
+    return ChatMessage(
+      id: (j['id'] as num).toInt(),
+      orderId: (j['order_id'] as num).toInt(),
+      senderId: j['sender_id'] as String,
+      text: (j['text'] as String?) ?? '',
+      photo: path == null
+          ? null
+          : WorkPhoto(id: (j['id'] as num).toInt(), path: path, url: urls[path], thumbUrl: urls[thumbPath(path)]),
+      readAt: _date(j['read_at']),
+      createdAt: DateTime.parse(j['created_at'] as String),
+    );
+  }
+
+  @override
+  Future<List<ChatSummary>> chats() => _guard(() async {
+        final list = await _c.rpc<List<dynamic>>('my_chats');
+        return [
+          for (final raw in list)
+            if (Map<String, dynamic>.from(raw as Map) case final j)
+              ChatSummary(
+                orderId: (j['order_id'] as num).toInt(),
+                categoryId: (j['category_id'] as num).toInt(),
+                description: (j['description'] as String?) ?? '',
+                status: OrderStatus.values.asNameMap()[j['status']] ?? OrderStatus.cancelled,
+                iAmCustomer: j['i_am_customer'] as bool? ?? false,
+                otherName: (j['other_name'] as String?) ?? '',
+                last: j['last'] == null ? null : _message(Map<String, dynamic>.from(j['last'] as Map)),
+                unread: (j['unread'] as num?)?.toInt() ?? 0,
+                sortAt: DateTime.parse(j['sort_at'] as String),
+              ),
+        ];
+      });
+
+  /// Фото в закрытом хранилище: ссылки временные, выдаются сервером пачкой на 6 часов.
+  @override
+  Future<List<ChatMessage>> messages(int orderId) => _guard(() async {
+        final rows = [
+          for (final j in await _c.rpc<List<dynamic>>('chat_messages', params: {'order_id': orderId}))
+            Map<String, dynamic>.from(j as Map),
+        ];
+        final paths = [
+          for (final r in rows)
+            if (r['photo_path'] case final String p) ...[p, thumbPath(p)],
+        ];
+        final urls = <String, String>{};
+        if (paths.isNotEmpty) {
+          try {
+            for (final s in (await _bucket.createSignedUrlsResult(paths, 6 * 3600)).whereType<SignedUrlSuccess>()) {
+              urls[s.path] = s.signedUrl;
+            }
+          } on StorageException {
+            // Без ссылок покажем штриховку вместо фото, но переписку не потеряем.
+          }
+        }
+        return [for (final r in rows) _message(r, urls)];
+      });
+
+  @override
+  Future<ChatMessage> send(int orderId, String text, {PreparedPhoto? photo}) => _guard(() async {
+        final errors = validateMessage(text, hasPhoto: photo != null);
+        if (errors.isNotEmpty) throw BackendFailure(errors.first);
+        final uid = _c.auth.currentUser?.id;
+        if (uid == null) throw BackendFailure(t('Нужно войти', 'Кирүү керек'));
+        String? path;
+        if (photo != null) {
+          path = '$uid/$orderId/${_randomName()}.jpg';
+          const options = FileOptions(contentType: 'image/jpeg');
+          await Future.wait([
+            _bucket.uploadBinary(path, photo.full, fileOptions: options),
+            _bucket.uploadBinary(thumbPath(path), photo.thumb, fileOptions: options),
+          ]);
+        }
+        try {
+          final j = await _c.rpc<Map<String, dynamic>>(
+            'send_message',
+            params: {'order_id': orderId, 'body': text.trim(), 'photo_path': path},
+          );
+          final m = _message(j);
+          // Только что отправленное фото показываем из памяти, не скачивая.
+          return photo == null
+              ? m
+              : ChatMessage(
+                  id: m.id,
+                  orderId: m.orderId,
+                  senderId: m.senderId,
+                  text: m.text,
+                  createdAt: m.createdAt,
+                  photo: WorkPhoto(id: m.id, path: path!, bytes: photo.full, thumbBytes: photo.thumb),
+                );
+        } catch (_) {
+          if (path != null) {
+            try {
+              await _bucket.remove([path, thumbPath(path)]);
+            } catch (_) {}
+          }
+          rethrow;
+        }
+      });
+
+  @override
+  Future<void> markRead(int orderId) => _guard(() => _c.rpc<void>('mark_chat_read', params: {'order_id': orderId}));
+
+  @override
+  Future<void> report(int messageId, ReportReason reason) => _guard(() => _c.rpc<void>(
+        'report_message',
+        params: {'message_id': messageId, 'reason': reportReasonCodes[reason], 'comment': ''},
+      ));
+
+  @override
+  void watch(int? orderId, void Function() onChange) {
+    final old = _channel;
+    _channel = null;
+    if (old != null) _c.removeChannel(old);
+    if (orderId == null) return;
+    _channel = _c
+        .channel('chat-$orderId')
+        .onPostgresChanges(
+          event: PostgresChangeEvent.all,
+          schema: 'public',
+          table: 'messages',
+          filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'order_id', value: orderId),
+          callback: (_) => onChange(),
+        )
+        .subscribe();
+  }
+}
+
+class SupabaseAdminRepo implements AdminRepo {
+  SupabaseAdminRepo(this._c);
+
+  final SupabaseClient _c;
+
+  /// Разбирает заказы из админки так же, как «Мои заказы» (фото по временным ссылкам).
+  late final SupabaseOrderRepo _orders = SupabaseOrderRepo(_c);
+
+  List<Map<String, dynamic>> _rows(List<dynamic> list) => [for (final j in list) Map<String, dynamic>.from(j as Map)];
+
+  @override
+  Future<Map<String, int>> stats() => _guard(() async {
+        final j = await _c.rpc<Map<String, dynamic>>('admin_stats');
+        return {for (final e in j.entries) e.key: (e.value as num?)?.toInt() ?? 0};
+      });
+
+  @override
+  Future<List<AdminReport>> reports({bool onlyNew = true}) => _guard(() async {
+        final list = _rows(await _c.rpc<List<dynamic>>('admin_reports', params: {'only_new': onlyNew}));
+        return [
+          for (final j in list)
+            AdminReport(
+              targetKind: j['target_kind'] as String,
+              targetId: (j['target_id'] as num).toInt(),
+              count: (j['count'] as num).toInt(),
+              reasons: [for (final r in (j['reasons'] as List? ?? const [])) '$r'],
+              comments: [for (final r in (j['comments'] as List? ?? const [])) '$r'],
+              status: j['status'] as String,
+              lastAt: DateTime.parse(j['last_at'] as String),
+              text: (j['text'] as String?) ?? '',
+              rating: (j['rating'] as num?)?.toInt(),
+              hasPhoto: j['has_photo'] as bool? ?? false,
+              hidden: j['hidden'] as bool? ?? false,
+              authorId: j['author_id'] as String?,
+              authorName: (j['author_name'] as String?) ?? '',
+              authorBlocked: j['author_blocked'] as bool? ?? false,
+            ),
+        ];
+      });
+
+  @override
+  Future<void> resolve(AdminReport r, {required bool hide, bool block = false}) => _guard(() async {
+        await _c.rpc<void>('admin_resolve_report', params: {
+          'target_kind': r.targetKind,
+          'target_id': r.targetId,
+          'action': hide ? 'hide' : 'dismiss',
+          'block_author': block,
+        });
+        catalogRevision.value++; // рейтинг мастера мог измениться
+      });
+
+  @override
+  Future<List<AdminUser>> users(String query) => _guard(() async {
+        final list = _rows(await _c.rpc<List<dynamic>>('admin_users', params: {'query': query.trim()}));
+        return [
+          for (final j in list)
+            AdminUser(
+              id: j['id'] as String,
+              name: (j['name'] as String?) ?? '',
+              phone: normalizeContactPhone((j['phone'] as String?) ?? ''),
+              isBlocked: j['is_blocked'] as bool? ?? false,
+              isAdmin: j['is_admin'] as bool? ?? false,
+              isExecutor: j['is_executor'] as bool? ?? false,
+              orders: (j['orders'] as num?)?.toInt() ?? 0,
+              reports: (j['reports'] as num?)?.toInt() ?? 0,
+              createdAt: DateTime.parse(j['created_at'] as String),
+            ),
+        ];
+      });
+
+  @override
+  Future<void> setBlocked(String userId, bool blocked) => _guard(() async {
+        await _c.rpc<void>('admin_set_blocked', params: {'user_id': userId, 'blocked': blocked});
+        catalogRevision.value++;
+      });
+
+  @override
+  Future<List<AdminOrder>> orders({bool onlyHidden = false}) => _guard(() async {
+        final rows = _rows(await _c.rpc<List<dynamic>>('admin_orders', params: {'only_hidden': onlyHidden}));
+        final parsed = await _orders._parse(rows);
+        return [
+          for (var i = 0; i < rows.length; i++)
+            AdminOrder(
+              order: parsed[i],
+              hidden: rows[i]['is_hidden'] as bool? ?? false,
+              customerName: (rows[i]['customer_name'] as String?) ?? '',
+            ),
+        ];
+      });
+
+  @override
+  Future<void> setOrderHidden(int orderId, bool hidden) =>
+      _guard(() => _c.rpc<void>('admin_set_order_hidden', params: {'order_id': orderId, 'hidden': hidden}));
+
+  @override
+  Future<List<AdminCategory>> categories() => _guard(() async {
+        final list = _rows(await _c.rpc<List<dynamic>>('admin_categories'));
+        return [
+          for (final j in list)
+            AdminCategory(
+              id: (j['id'] as num).toInt(),
+              groupId: j['group_id'] as String,
+              name: j['name_ru'] as String,
+              icon: (j['icon'] as String?) ?? 'tool',
+              isActive: j['is_active'] as bool? ?? true,
+              executors: (j['executors'] as num?)?.toInt() ?? 0,
+              orders: (j['orders'] as num?)?.toInt() ?? 0,
+            ),
+        ];
+      });
+
+  @override
+  Future<void> setCategoryActive(int categoryId, bool active) => _guard(() async {
+        await _c.rpc<void>('admin_set_category_active', params: {'category_id': categoryId, 'active': active});
+        catalogRevision.value++;
+      });
+}
+
+/// Магазины: читать — shop_list(), админке — admin_* (права проверяет база).
+class SupabaseShopRepo implements ShopRepo {
+  SupabaseShopRepo(this._c);
+
+  final SupabaseClient _c;
+
+  List<Shop> _parse(List<dynamic> list) => [for (final j in list) shopFromJson(Map<String, dynamic>.from(j as Map))];
+
+  @override
+  Future<List<Shop>> shops() => _guard(() async => _parse(await _c.rpc<List<dynamic>>('shop_list')));
+
+  @override
+  Future<List<Shop>> adminShops() => _guard(() async => _parse(await _c.rpc<List<dynamic>>('admin_shops')));
+
+  @override
+  Future<int> save(ShopDraft d) => _guard(() async {
+        final id = await _c.rpc<num>('admin_save_shop', params: {'payload': d.toJson()});
+        return id.toInt();
+      });
+
+  @override
+  Future<void> setActive(int shopId, bool active) =>
+      _guard(() => _c.rpc<void>('admin_set_shop_active', params: {'shop_id': shopId, 'active': active}));
+
+  @override
+  Future<void> delete(int shopId) => _guard(() => _c.rpc<void>('admin_delete_shop', params: {'shop_id': shopId}));
 }

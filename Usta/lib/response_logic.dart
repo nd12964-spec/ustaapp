@@ -1,6 +1,8 @@
 // Отклики и выбор исполнителя: проверка отклика, лента мастера, статусы, номера телефонов.
 // Чистая логика без экранов, тесты в test/response_logic_test.dart.
 
+import 'l10n.dart';
+import 'geo.dart';
 import 'models.dart';
 import 'order_logic.dart';
 
@@ -14,8 +16,7 @@ const closeReminderAfter = Duration(days: 3);
 class ResponseDraft {
   ResponseDraft({required this.orderId, this.price, this.message = ''});
 
-  factory ResponseDraft.from(OrderResponse r) =>
-      ResponseDraft(orderId: r.orderId, price: r.price, message: r.message);
+  factory ResponseDraft.from(OrderResponse r) => ResponseDraft(orderId: r.orderId, price: r.price, message: r.message);
 
   final int orderId;
   int? price;
@@ -29,15 +30,15 @@ List<String> validateResponse(ResponseDraft d) {
   final errors = <String>[];
   final p = d.price;
   if (p == null || p <= 0) {
-    errors.add('Укажите цену');
+    errors.add(t('Укажите цену', 'Бааны жазыңыз'));
   } else if (p > maxBudget) {
-    errors.add('Слишком большая цена');
+    errors.add(t('Слишком большая цена', 'Баа өтө чоң'));
   }
   final m = d.message.trim();
   if (m.length < minResponseMessage) {
-    errors.add('Напишите пару слов заказчику');
+    errors.add(t('Напишите пару слов заказчику', 'Буйрутмачыга бир-эки сөз жазыңыз'));
   } else if (m.length > maxResponseMessage) {
-    errors.add('Сообщение длиннее $maxResponseMessage знаков');
+    errors.add(t('Сообщение длиннее $maxResponseMessage знаков', 'Билдирүү $maxResponseMessage белгиден ашпасын'));
   }
   return errors;
 }
@@ -45,11 +46,11 @@ List<String> validateResponse(ResponseDraft d) {
 /// Заказ в ленте мастера и его отклик, если он уже есть.
 typedef FeedItem = ({Order order, OrderResponse? mine});
 
-/// Отбирает ленту: только мои районы и/или только срочные. Прямые заказы мне — всегда сверху.
+/// Отбирает ленту: только в моей зоне и/или только срочные. Прямые заказы мне — всегда сверху.
 List<FeedItem> filterFeed(List<FeedItem> items, Executor me, {bool myDistricts = false, bool urgentOnly = false}) {
   final result = [
     for (final i in items)
-      if ((!myDistricts || i.order.isDirect || me.districtIds.contains(i.order.districtId)) &&
+      if ((!myDistricts || i.order.isDirect || Area.of(me).covers(i.order.districtId)) &&
           (!urgentOnly || i.order.isUrgent))
         i,
   ];
@@ -85,13 +86,13 @@ ResponseState responseState(Order o, String myId) => switch (o.status) {
       OrderStatus.closed => o.selectedExecutorId == myId ? ResponseState.done : ResponseState.other,
     };
 
-const responseStateLabels = {
-  ResponseState.waiting: 'Заказчик выбирает',
-  ResponseState.chosen: 'Вас выбрали',
-  ResponseState.done: 'Заказ закрыт',
-  ResponseState.other: 'Выбрали другого мастера',
-  ResponseState.cancelled: 'Заказ отменён',
-};
+Map<ResponseState, String> get responseStateLabels => {
+      ResponseState.waiting: t('Заказчик выбирает', 'Буйрутмачы тандап жатат'),
+      ResponseState.chosen: t('Вас выбрали', 'Сизди тандашты'),
+      ResponseState.done: t('Заказ закрыт', 'Буйрутма жабылды'),
+      ResponseState.other: t('Выбрали другого мастера', 'Башка уста тандалды'),
+      ResponseState.cancelled: t('Заказ отменён', 'Буйрутма жокко чыгарылды'),
+    };
 
 /// Пора спросить заказчика «Работа выполнена?».
 bool needsCloseReminder(Order o, DateTime now) {
@@ -103,10 +104,10 @@ bool needsCloseReminder(Order o, DateTime now) {
 String responsesLabel(int n) {
   final n10 = n % 10, n100 = n % 100;
   final word = (n10 == 1 && n100 != 11)
-      ? 'отклик'
+      ? t('отклик', 'сунуш')
       : (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14))
-          ? 'отклика'
-          : 'откликов';
+          ? t('отклика', 'сунуш')
+          : t('откликов', 'сунуш');
   return '$n $word';
 }
 
