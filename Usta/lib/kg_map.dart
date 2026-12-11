@@ -88,9 +88,8 @@ class KgMap extends StatelessWidget {
               // пока шаг формы ещё не виден и у неё нет размера.
               initialCenter: (bounds ?? kgBounds).center,
               initialZoom: _single ? 11 : 6,
-              initialCameraFit: _single
-                  ? null
-                  : CameraFit.bounds(bounds: bounds ?? kgBounds, padding: const EdgeInsets.all(28)),
+              initialCameraFit:
+                  _single ? null : CameraFit.bounds(bounds: bounds ?? kgBounds, padding: const EdgeInsets.all(28)),
               backgroundColor: dark ? const Color(0xFF0B2230) : const Color(0xFFE8EEF1),
               minZoom: 5.5,
               maxZoom: 15,

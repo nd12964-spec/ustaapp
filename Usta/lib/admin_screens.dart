@@ -1,4 +1,4 @@
-// Админка: сводка, жалобы, люди, заказы, категории. Видна только администратору (профиль → «Админка»).
+// Админка: сводка, жалобы, люди, заказы, категории, магазины. Видна только администратору (профиль → «Админка»).
 // Сервер сам проверяет права в каждой функции, экран — только удобство.
 
 import 'package:flutter/material.dart';
@@ -12,6 +12,7 @@ import 'models.dart';
 import 'order_logic.dart';
 import 'response_logic.dart';
 import 'review_screens.dart';
+import 'shop_admin.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -33,7 +34,8 @@ class _AdminScreenState extends State<AdminScreen> {
         t('Жалобы', 'Даттануулар'),
         t('Люди', 'Колдонуучулар'),
         t('Заказы', 'Буйрутмалар'),
-        t('Категории', 'Категориялар')
+        t('Категории', 'Категориялар'),
+        t('Магазины', 'Дүкөндөр')
       ];
 
   @override
@@ -62,7 +64,8 @@ class _AdminScreenState extends State<AdminScreen> {
               1 => const _Reports(),
               2 => const _Users(),
               3 => const _Orders(),
-              _ => const _Categories(),
+              4 => const _Categories(),
+              _ => const ShopsAdminTab(),
             },
           ),
         ],

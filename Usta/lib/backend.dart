@@ -11,6 +11,7 @@ import 'admin_logic.dart';
 import 'demo_backend.dart';
 import 'listing_logic.dart';
 import 'models.dart';
+import 'shop_logic.dart';
 import 'order_logic.dart';
 import 'photo_logic.dart';
 import 'profile_logic.dart';
@@ -227,6 +228,22 @@ abstract class NoticeRepo {
 /// Что сделать перед выходом из аккаунта, пока вход ещё действует (например, забыть телефон для пушей).
 Future<void> Function()? beforeSignOut;
 
+/// Магазины стройматериалов и пункты проката.
+abstract class ShopRepo {
+  /// Активные магазины для разделов. Читать можно и без входа.
+  Future<List<Shop>> shops();
+
+  // Дальше — только для администратора. Права проверяет сервер, не админу он откажет.
+
+  /// Все магазины, скрытые тоже.
+  Future<List<Shop>> adminShops();
+
+  /// Создать (у черновика нет id) или изменить магазин. Возвращает его id.
+  Future<int> save(ShopDraft d);
+  Future<void> setActive(int shopId, bool active);
+  Future<void> delete(int shopId);
+}
+
 abstract class ListingRepo {
   /// Свои объявления, включая скрытые, в порядке создания.
   Future<List<Listing>> mine();
@@ -275,6 +292,7 @@ late NoticeRepo noticeRepo;
 late ReviewRepo reviewRepo;
 late ChatRepo chatRepo;
 late AdminRepo adminRepo;
+late ShopRepo shopRepo;
 
 /// Растёт, когда меняются данные каталога (например, мастер сохранил анкету).
 /// Экран каталога слушает его и перезагружается.
@@ -397,6 +415,7 @@ Future<void> initBackend() async {
     reviewRepo = d.reviews;
     chatRepo = d.chats;
     adminRepo = d.admin;
+    shopRepo = d.shops;
   } else {
     final s = await SupabaseBackend.init(url: _supabaseUrl, key: _supabaseKey);
     auth = s.auth;
@@ -409,6 +428,7 @@ Future<void> initBackend() async {
     reviewRepo = s.reviews;
     chatRepo = s.chats;
     adminRepo = s.admin;
+    shopRepo = s.shops;
   }
   auth.addListener(refreshMyExecutor);
   catalogRevision.addListener(refreshMyExecutor);

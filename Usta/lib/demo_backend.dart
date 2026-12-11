@@ -14,6 +14,7 @@ import 'photo_logic.dart';
 import 'profile_logic.dart';
 import 'response_logic.dart';
 import 'review_logic.dart';
+import 'shop_logic.dart';
 
 const _demoCode = '123456';
 
@@ -47,6 +48,7 @@ class DemoBackend {
   late final DemoReviewRepo reviews;
   late final DemoChatRepo chats;
   late final DemoAdminRepo admin;
+  late final DemoShopRepo shops = DemoShopRepo(auth);
 
   /// Решения админа в демо: кто заблокирован, что скрыто, какие категории выключены, жалобы.
   final DemoModeration moderation = DemoModeration();
@@ -1294,5 +1296,66 @@ class DemoAdminRepo implements AdminRepo {
     _require();
     active ? _m.inactiveCategories.remove(categoryId) : _m.inactiveCategories.add(categoryId);
     catalogRevision.value++;
+  }
+}
+
+/// Выдуманные магазины и пункты проката (demoShops). В демо вы — админ и можете их менять.
+class DemoShopRepo implements ShopRepo {
+  DemoShopRepo(this._auth);
+
+  final DemoAuth _auth;
+  final List<Shop> _shops = [...demoShops];
+
+  void _require() {
+    if (!(_auth.account?.isAdmin ?? false)) {
+      throw BackendFailure(t('Нужны права администратора', 'Администратордун укуктары керек'));
+    }
+  }
+
+  @override
+  Future<List<Shop>> shops() async {
+    await Future<void>.delayed(const Duration(milliseconds: 200));
+    return [
+      for (final s in _shops)
+        if (s.isActive) s
+    ];
+  }
+
+  @override
+  Future<List<Shop>> adminShops() async {
+    _require();
+    return [..._shops]..sort((a, b) => a.isActive != b.isActive ? (a.isActive ? -1 : 1) : a.name.compareTo(b.name));
+  }
+
+  @override
+  Future<int> save(ShopDraft d) async {
+    _require();
+    final p = d.problem;
+    if (p != null) throw BackendFailure(p);
+    final i = _shops.indexWhere((s) => s.id == d.id);
+    if (d.id != null && i < 0) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    final newId = _shops.fold(0, (m, s) => s.id > m ? s.id : m) + 1;
+    final shop = d.toShop(newId, isActive: i < 0 ? true : _shops[i].isActive);
+    if (i < 0) {
+      _shops.add(shop);
+    } else {
+      _shops[i] = shop;
+    }
+    return shop.id;
+  }
+
+  @override
+  Future<void> setActive(int shopId, bool active) async {
+    _require();
+    final i = _shops.indexWhere((s) => s.id == shopId);
+    if (i < 0) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    _shops[i] = ShopDraft.of(_shops[i]).toShop(shopId, isActive: active);
+  }
+
+  @override
+  Future<void> delete(int shopId) async {
+    _require();
+    if (_shops.where((s) => s.id == shopId).isEmpty) throw BackendFailure(t('Магазин не найден', 'Дүкөн табылган жок'));
+    _shops.removeWhere((s) => s.id == shopId);
   }
 }

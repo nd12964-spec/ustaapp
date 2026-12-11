@@ -11,7 +11,7 @@ import 'package:usta/l10n.dart';
 import 'package:usta/models.dart';
 
 /// Демо-данные: тексты «написаны людьми» и показываются как есть.
-const _skipFiles = {'lib/data.dart', 'lib/demo_data.dart', 'lib/geo_data.dart'};
+const _skipFiles = {'lib/data.dart', 'lib/demo_data.dart', 'lib/geo_data.dart', 'lib/shop_data.dart'};
 
 final _cyr = RegExp('[А-Яа-яЁё]');
 

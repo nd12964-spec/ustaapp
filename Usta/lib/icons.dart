@@ -56,6 +56,19 @@ const Map<String, String> _paths = {
   'bag': '<path d="M7 3h10l2 4-1 14H6L5 7z"/><path d="M5 7h14"/><path d="M9.5 12h5M9.5 15.5h5"/>',
   'cube': '<path d="M3 7.5 12 3l9 4.5v9L12 21l-9-4.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>',
   'rebar': '<path d="M4 18 18 4M7 21 21 7"/><path d="M6 14l2 2M10 10l2 2M14 6l2 2M9 17l2 2M13 13l2 2M17 9l2 2"/>',
+  'door': '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="M3 21h18"/><path d="M15 12h.01"/>',
+  'bolt': '<path d="M8 4h8l3 4-3 4H8L5 8z"/><path d="M10 12v8M14 12v8M10 15h4M10 18h4"/>',
+  'drill': '<path d="M3 7h11v6H3z"/><path d="M14 9h4M18 10h4"/><path d="M6 13l-1 7h4l1-7"/>',
+  'saw': '<circle cx="9" cy="14" r="6"/><circle cx="9" cy="14" r="1.5"/><path d="M13 9l6-5 2 2-5 6"/>',
+  'ladder': '<path d="M7 3 5 21M17 3l2 18"/><path d="M6.6 7h10.8M6.1 12h11.8M5.6 17h12.8"/>',
+  'level': '<rect x="2" y="9" width="20" height="6" rx="1"/><path d="M10 12h4"/><path d="M6 9v2M18 9v2"/>',
+  'truck':
+      '<path d="M2 7h12v9H2z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="17" cy="18" r="2"/>',
+  'loader':
+      '<path d="M3 16V9h7l2 4v3"/><path d="M12 13h3l4-6h2"/><path d="M19 7v6h-4"/><circle cx="6" cy="18" r="2"/><circle cx="12" cy="18" r="2"/>',
+  'lift': '<path d="M3 17h11v3H3z"/><path d="M6 17l7-9"/><path d="M11 5h8v4h-8z"/><circle cx="5" cy="21" r=".5"/>',
+  'store':
+      '<path d="M3 9l2-5h14l2 5"/><path d="M3 9h18v2a3 3 0 0 1-6 0 3 3 0 0 1-6 0 3 3 0 0 1-6 0z"/><path d="M5 13v8h14v-8"/><path d="M10 21v-5h4v5"/>',
   'mixer':
       '<path d="M5.5 11.5c-1-3 1.5-6.5 5.5-7.8s7.8.2 8.8 3.2-1.5 6.5-5.5 7.8-7.8-.2-8.8-3.2z"/><path d="M9 15l-3 6M16 14l2 7M4 21h16"/>',
   'excavator':
@@ -88,6 +101,9 @@ const Map<String, String> _paths = {
   'tool':
       '<path d="M15 12 6.5 20.5a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6"/><path d="M20.9 11.7 19.7 10.5c-.6-.6-.9-1.4-.9-2.3v-.9L16 4.6A5.6 5.6 0 0 0 12.1 3H9l.9.8A6.2 6.2 0 0 1 12 8.4V10l2 2h2.5l2.3 1.9"/>',
 };
+
+/// Есть ли иконка с таким именем.
+bool hasIcon(String name) => _paths.containsKey(name);
 
 class Ic extends StatelessWidget {
   const Ic(

@@ -2,13 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'backend.dart';
-import 'catalog_screen.dart';
 import 'data.dart';
 import 'executor_form.dart';
 import 'icons.dart';
 import 'l10n.dart';
 import 'order_screen.dart';
 import 'response_screens.dart';
+import 'shop_screens.dart';
 import 'theme.dart';
 import 'wave.dart';
 import 'widgets.dart';
@@ -44,10 +44,9 @@ class HomeScreen extends StatelessWidget {
             children: [
               HomeHero(onFindMaster: onOpenCatalog),
               const SizedBox(height: 24),
-              SectionHeader(t('Популярные услуги', 'Популярдуу кызматтар'),
-                  action: t('Все', 'Баары'), onAction: onOpenCatalog),
+              SectionHeader(t('Что ищете', 'Эмне издейсиз')),
               const SizedBox(height: 12),
-              const HomeCategories(),
+              HomeSections(onFindMaster: onOpenCatalog),
               const SizedBox(height: 28),
               const MyOrdersSection(),
               if (me != null) ...[

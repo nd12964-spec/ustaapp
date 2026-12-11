@@ -438,3 +438,73 @@ class ChatSummary {
   /// В отменённом заказе переписка только читается.
   bool get canWrite => status == OrderStatus.assigned || status == OrderStatus.closed;
 }
+
+/// Раздел главной кроме мастеров: стройматериалы или аренда.
+enum ShopSection { materials, rental }
+
+/// Группа подкатегорий: «Стройматериалы», «Инструмент», «Техника».
+class ShopGroup {
+  const ShopGroup(this.id, this.section, this.nameRu, this.nameKy);
+
+  final String id;
+  final ShopSection section;
+  final String nameRu;
+  final String nameKy;
+
+  String get name => pickName(nameRu, nameKy);
+}
+
+/// Подкатегория магазинов: «Цемент и сухие смеси», «Экскаваторы». Справочник — lib/shop_data.dart.
+class ShopCategory {
+  const ShopCategory(this.id, this.groupId, this.nameRu, this.nameKy, this.icon);
+
+  final int id;
+  final String groupId;
+  final String nameRu;
+  final String nameKy;
+
+  /// Имя иконки из lib/icons.dart.
+  final String icon;
+
+  String get name => pickName(nameRu, nameKy);
+}
+
+/// Магазин стройматериалов или пункт проката. Добавляет администратор.
+/// Тексты (название, адрес, часы, описание) пишет магазин, они не переводятся.
+class Shop {
+  const Shop({
+    required this.id,
+    required this.name,
+    required this.categoryIds,
+    required this.districtId,
+    this.address = '',
+    this.point,
+    this.phone = '',
+    this.whatsapp = '',
+    this.hours = '',
+    this.about = '',
+    this.delivery = false,
+    this.isActive = true,
+  });
+
+  final int id;
+  final String name;
+  final List<int> categoryIds;
+
+  /// Город или «село области».
+  final int districtId;
+  final String address;
+  final GeoPoint? point;
+  final String phone;
+
+  /// Номер WhatsApp, если отличается от телефона. Пусто — WhatsApp на основной номер.
+  final String whatsapp;
+  final String hours;
+  final String about;
+
+  /// Привозит на объект.
+  final bool delivery;
+
+  /// false — скрыт администратором: в разделах его нет, в админке виден.
+  final bool isActive;
+}

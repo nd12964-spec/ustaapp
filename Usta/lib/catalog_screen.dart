@@ -104,8 +104,8 @@ void openExecutor(BuildContext context, CatalogData data, Executor e) {
 }
 
 /// Фон экранов: бумага с чертёжной сеткой.
-class _Paper extends StatelessWidget {
-  const _Paper({required this.child});
+class PaperScaffold extends StatelessWidget {
+  const PaperScaffold({required this.child});
 
   final Widget child;
 
@@ -165,89 +165,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
   }
 }
 
-/// Категории на главной: до шести, где больше всего мастеров. Остальные — по «Все».
-class HomeCategories extends StatefulWidget {
-  const HomeCategories({super.key});
-
-  @override
-  State<HomeCategories> createState() => _HomeCategoriesState();
-}
-
-class _HomeCategoriesState extends State<HomeCategories> {
-  late Future<CatalogData> _future = loadCatalog();
-
-  @override
-  void initState() {
-    super.initState();
-    catalogRevision.addListener(_retry);
-  }
-
-  @override
-  void dispose() {
-    catalogRevision.removeListener(_retry);
-    super.dispose();
-  }
-
-  void _retry() => setState(() {
-        _future = loadCatalog();
-      });
-
-  @override
-  Widget build(BuildContext context) {
-    return FutureBuilder<CatalogData>(
-      future: _future,
-      builder: (context, snap) {
-        if (snap.hasError) {
-          return SecondaryButton(label: t('Не загрузилось. Повторить', 'Жүктөлгөн жок. Кайталоо'), onTap: _retry);
-        }
-        final data = snap.data;
-        if (data == null) {
-          return SizedBox(height: _tileHeight, child: Center(child: CircularProgressIndicator(color: C.ink)));
-        }
-        // При равном числе мастеров — порядок из справочника.
-        final order = <int, int>{};
-        for (final g in data.groups) {
-          for (final c in data.categories.where((c) => c.groupId == g.id)) {
-            order[c.id] = order.length;
-          }
-        }
-        final top = [...visibleCategories(data.categories, data.executors)]..sort((a, b) {
-            final byCount = b.$2.compareTo(a.$2);
-            return byCount != 0 ? byCount : (order[a.$1.id] ?? 0).compareTo(order[b.$1.id] ?? 0);
-          });
-        if (top.isEmpty) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Text(t('Мастера скоро появятся', 'Усталар жакында пайда болот'), style: ts(15, color: C.muted)),
-          );
-        }
-        final shown = top.take(8).toList();
-        return SizedBox(
-          height: _tileHeight,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            itemCount: shown.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 10),
-            itemBuilder: (context, i) {
-              final (c, n) = shown[i];
-              return _CategoryTile(
-                icon: c.icon,
-                title: c.name,
-                count: n,
-                colors: tileGradients[i % tileGradients.length],
-                onTap: () => _openList(context, data, CatalogFilter(categoryId: c.id), c.name),
-              );
-            },
-          ),
-        );
-      },
-    );
-  }
-}
-
-const double _tileHeight = 132;
-
 /// Цвета плиток услуг: фирменный синий, акцент, бирюзовый, фиолетовый, тёмный.
 /// Все достаточно тёмные, чтобы белый текст читался (APCA Lc 75+, см. test/contrast_test.dart).
 const tileGradients = [
@@ -257,58 +174,6 @@ const tileGradients = [
   [Color(0xFF7969CC), Color(0xFF5B48D6)],
   [Color(0xFF2A5F75), Color(0xFF092634)],
 ];
-
-class _CategoryTile extends StatelessWidget {
-  const _CategoryTile({
-    required this.icon,
-    required this.title,
-    required this.count,
-    required this.colors,
-    required this.onTap,
-  });
-
-  final String icon;
-  final String title;
-  final int count;
-  final List<Color> colors;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Tap(
-      radius: 22,
-      lift: true,
-      onTap: onTap,
-      semanticLabel:
-          '$title, $count ${plural(count, t('мастер', 'уста'), t('мастера', 'уста'), t('мастеров', 'уста'))}',
-      child: Container(
-        width: 112,
-        height: _tileHeight,
-        padding: const EdgeInsets.all(12),
-        decoration: smoothDecoration(
-            radius: 22, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Ic(icon, size: 32, color: C.pure, stroke: 1.9),
-            const Spacer(),
-            Text(
-              title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: ts(14, w: 700, h: 1.15, color: C.pure),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              '$count ${plural(count, t('мастер', 'уста'), t('мастера', 'уста'), t('мастеров', 'уста'))}',
-              style: ts(12.5, w: 600, color: C.pure),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
 
 class _LoadError extends StatelessWidget {
   const _LoadError({required this.onRetry});
@@ -373,7 +238,7 @@ class _CatalogBody extends StatelessWidget {
           listenable: favorites,
           builder: (context, _) {
             final n = favorites.ids.length;
-            return _RowTile(
+            return RowTile(
               icon: 'heart',
               title: t('Избранные', 'Тандалмалар'),
               trailing: n == 0 ? t('пока пусто', 'азырынча бош') : '$n',
@@ -383,7 +248,7 @@ class _CatalogBody extends StatelessWidget {
           },
         ),
         const SizedBox(height: 8),
-        _RowTile(
+        RowTile(
           icon: 'user',
           title: t('Все мастера и бригады', 'Бардык усталар жана бригадалар'),
           trailing: '$activeCount',
@@ -395,7 +260,7 @@ class _CatalogBody extends StatelessWidget {
             Semantics(header: true, child: Text(g.name, style: ts(20, w: 600, ls: -0.2))),
             const SizedBox(height: 10),
             for (final (c, n) in visible.where((v) => v.$1.groupId == g.id)) ...[
-              _RowTile(
+              RowTile(
                 icon: c.icon,
                 title: c.name,
                 trailing: '$n',
@@ -468,8 +333,8 @@ class _SearchFieldState extends State<_SearchField> {
   }
 }
 
-class _RowTile extends StatelessWidget {
-  const _RowTile({required this.icon, required this.title, required this.onTap, this.trailing});
+class RowTile extends StatelessWidget {
+  const RowTile({required this.icon, required this.title, required this.onTap, this.trailing});
 
   final String icon;
   final String title;
@@ -662,7 +527,7 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
         final placeChosen = _f.regionId != null || _f.districtId != null;
         final r = _f.minRating;
         final price = _maxPrice;
-        return _Paper(
+        return PaperScaffold(
           child: CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
@@ -715,14 +580,14 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                     padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
                     children: [
                       if (showListings)
-                        _Chip(
+                        PillChip(
                           label: listingSortLabels[_sort]!,
                           icon: 'sliders',
                           active: false,
                           dropdown: true,
                           onTap: _pickSort,
                         ),
-                      _Chip(
+                      PillChip(
                         label: placeChosen
                             ? placeFilterLabel(regionId: _f.regionId, placeId: _f.districtId)
                             : t('Весь Кыргызстан', 'Бүт Кыргызстан'),
@@ -731,7 +596,7 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                         dropdown: true,
                         onTap: _pickDistrict,
                       ),
-                      _Chip(
+                      PillChip(
                         label: r == null
                             ? t('Рейтинг', 'Рейтинг')
                             : t('от ${fmtRating(r)}', '${fmtRating(r)} жана жогору'),
@@ -739,14 +604,14 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                         dropdown: true,
                         onTap: _pickRating,
                       ),
-                      _Chip(
+                      PillChip(
                         label: t('Проверенные', 'Текшерилгендер'),
                         icon: 'shield',
                         active: _f.verifiedOnly,
                         onTap: () => _set(_f.copyWith(verifiedOnly: !_f.verifiedOnly)),
                       ),
                       if (showListings) ...[
-                        _Chip(
+                        PillChip(
                           label: price == null
                               ? t('Цена', 'Баа')
                               : t('до ${formatSom(price)} сом', '${formatSom(price)} сомго чейин'),
@@ -756,7 +621,7 @@ class _ExecutorListScreenState extends State<ExecutorListScreen> {
                         ),
                       ],
                       if (_f.hasExtraFilters || (showListings && price != null))
-                        _Chip(
+                        PillChip(
                           label: t('Сбросить', 'Тазалоо'),
                           icon: 'close',
                           active: false,
@@ -852,8 +717,8 @@ class _EmptyList extends StatelessWidget {
   }
 }
 
-class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.active, required this.onTap, this.icon, this.dropdown = false});
+class PillChip extends StatelessWidget {
+  const PillChip({required this.label, required this.active, required this.onTap, this.icon, this.dropdown = false});
 
   final String label;
   final bool active;
@@ -1065,7 +930,7 @@ class ExecutorScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final e = executor;
     final exp = e.experienceYears;
-    return _Paper(
+    return PaperScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -1363,7 +1228,7 @@ class ListingScreen extends StatelessWidget {
     final c = data.category(l.categoryId);
     final icon = c?.icon ?? data.iconFor(e);
     final others = data.listingsOf(e).where((x) => x.id != l.id).toList();
-    return _Paper(
+    return PaperScaffold(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

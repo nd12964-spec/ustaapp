@@ -17,6 +17,7 @@ import 'photo_logic.dart';
 import 'profile_logic.dart';
 import 'response_logic.dart';
 import 'review_logic.dart';
+import 'shop_logic.dart';
 
 class SupabaseBackend {
   SupabaseBackend._(SupabaseClient c)
@@ -28,7 +29,8 @@ class SupabaseBackend {
         notices = SupabaseNoticeRepo(c),
         reviews = SupabaseReviewRepo(c),
         chats = SupabaseChatRepo(c),
-        admin = SupabaseAdminRepo(c) {
+        admin = SupabaseAdminRepo(c),
+        shops = SupabaseShopRepo(c) {
     responses = SupabaseResponseRepo(c, orders);
   }
 
@@ -42,6 +44,7 @@ class SupabaseBackend {
   final SupabaseReviewRepo reviews;
   final SupabaseChatRepo chats;
   final SupabaseAdminRepo admin;
+  final SupabaseShopRepo shops;
 
   static Future<SupabaseBackend> init({required String url, required String key}) async {
     final s = await Supabase.initialize(url: url, publishableKey: key);
@@ -1028,4 +1031,32 @@ class SupabaseAdminRepo implements AdminRepo {
         await _c.rpc<void>('admin_set_category_active', params: {'category_id': categoryId, 'active': active});
         catalogRevision.value++;
       });
+}
+
+/// Магазины: читать — shop_list(), админке — admin_* (права проверяет база).
+class SupabaseShopRepo implements ShopRepo {
+  SupabaseShopRepo(this._c);
+
+  final SupabaseClient _c;
+
+  List<Shop> _parse(List<dynamic> list) => [for (final j in list) shopFromJson(Map<String, dynamic>.from(j as Map))];
+
+  @override
+  Future<List<Shop>> shops() => _guard(() async => _parse(await _c.rpc<List<dynamic>>('shop_list')));
+
+  @override
+  Future<List<Shop>> adminShops() => _guard(() async => _parse(await _c.rpc<List<dynamic>>('admin_shops')));
+
+  @override
+  Future<int> save(ShopDraft d) => _guard(() async {
+        final id = await _c.rpc<num>('admin_save_shop', params: {'payload': d.toJson()});
+        return id.toInt();
+      });
+
+  @override
+  Future<void> setActive(int shopId, bool active) =>
+      _guard(() => _c.rpc<void>('admin_set_shop_active', params: {'shop_id': shopId, 'active': active}));
+
+  @override
+  Future<void> delete(int shopId) => _guard(() => _c.rpc<void>('admin_delete_shop', params: {'shop_id': shopId}));
 }
